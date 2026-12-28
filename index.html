@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Corvane: Türkiye Roads</title>
+<meta name="description" content="Türkiye yollarında sakin bir uzun yol oyunu. Tarayıcıda çalışır.">
+<meta name="theme-color" content="#0c1226">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+<canvas id="hud" aria-label="Corvane: Türkiye Roads oyun ekranı"></canvas>
+<div id="pad" aria-hidden="true">
+  <div data-btn="pause">II</div>
+  <div class="group left"><div data-btn="left">&#9664;&#xFE0E;</div><div data-btn="right">&#9654;&#xFE0E;</div></div>
+  <div class="group act"><div data-btn="view">KAM</div><div data-btn="reset">YOL</div><div data-btn="radio">RADYO</div></div>
+  <div class="group sig"><div data-btn="left2">&#9665;&#xFE0E;</div><div data-btn="hazard">4LÜ</div><div data-btn="right2">&#9655;&#xFE0E;</div><div data-btn="horn">KORNA</div></div>
+  <div class="group gears"><div data-btn="down">VİTES -</div><div data-btn="up">VİTES +</div></div>
+  <div class="group right"><div data-btn="drift">EL FR.</div><div data-btn="brake">FREN</div><div data-btn="gas">GAZ</div></div>
+</div>
+<p id="error" hidden>Corvane: Türkiye Roads için WebGL2 gerekli. Tarayıcını güncelle veya donanım hızlandırmayı aç.</p>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

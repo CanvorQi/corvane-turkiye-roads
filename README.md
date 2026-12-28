@@ -1,0 +1,83 @@
+# Corvane: Türkiye Roads
+
+**Sürüm 0.5.3**, Bihune Games
+
+Türkiye yollarında sakin bir uzun yol oyunu. Polis, görev, süre, para ve hasar yok. Rota eski devlet yoluyla İzmir → Isparta: Selçuk, Aydın, Nazilli, Denizli, Çardak, Dinar, Keçiborlu. Gerçekte 430 km, oyunda 41,7 km; baştan sona yaklaşık 35 dakika. Açılışta dokuz şehirden birini, yönü, saati ve havayı seçersin.
+
+Kütüphane ve derleme adımı yok. Çizim WebGL2 ile yapılır; dokular, modeller ve sesler kodla üretilir.
+
+## Kontroller
+
+| İşlem | Klavye | Gamepad |
+| --- | --- | --- |
+| Gaz / fren, geri | W / S veya ▲ / ▼ | RT / LT |
+| Direksiyon | A / D veya ◀ / ▶ | Sol çubuk |
+| Vites büyüt / küçült (manuel arabalar) | E / Q | RB / LB |
+| El freni | Boşluk | B |
+| Kamera: dış, sürücü, kaput | C | Y |
+| Arkaya bak | V | |
+| Yola dön | R | X |
+| Görüntü: iri, klasik, ince, ultra | G | |
+| Harita: aç, kapat | M veya radara tıkla | Back |
+| Haritada yakınlık / gezme | Z / oklar | |
+| Korna (basılı tut) | H | |
+| Selektör (basılı tut) | K | |
+| Sinyal sol / sağ (dönüşten sonra kendi kapanır) | Z / X | |
+| Dörtlü | F | |
+| Farlar: otomatik, açık, kapalı | L | R3 |
+| Uzun far | J | |
+| Silecek: otomatik, açık, kapalı | N | |
+| Kontak | I | |
+| Radyo: sonraki istasyon | T | L3 |
+| Ses | B | |
+| Mola | Esc | Start |
+
+Manuel arabada geri vites boşun altındadır: dur, R olana kadar Q'ya bas, gaz ver. Motor stop etmez.
+
+Menülerde ▲ ▼ seçer, ◀ ▶ değiştirir, Enter onaylar; fare ve dokunma da çalışır. Ayarlarda müzik, efekt, radyo sesi, saatin akması, trafik yoğunluğu ve görüntü var. Kırmızı ışıkta geçmenin cezası yok ama diğer araçlar durur.
+
+## Hava, saat, radyo
+
+Hava: değişken, açık, bulutlu, yağmurlu, sisli, kış. Yağmur ve kar yol tutuşunu biraz azaltır, kar yalnız yüksek kesimlerde tutar. Diğer araçlar kötü havada yavaşlar, selektör yapınca sol şeridi boşaltır, dörtlü yakınca seni daha çabuk geçer.
+
+Beş kurgusal istasyon var; müzikleri kod besteler ve çalar: İncir FM, Kekik FM, Neon 90, Çakıl FM, Lavanta FM.
+
+## Arabalar
+
+Hepsi baştan açık. Vites kutusu modele bağlıdır.
+
+| Araba | Tür | Motor | Vites | Çekiş |
+| --- | --- | --- | --- | --- |
+| Turna Kervan 1.6 | Eski sedan | Benzin | 5 manuel | Arka |
+| Raveau Avrupa 1.4 | 90'lar sedanı | Benzin | 5 manuel | Ön |
+| Fiora İmbat 1.4 | Ekonomik sedan | Benzin | 5 manuel | Ön |
+| Fiora Lodos 1.4 | Aile sedanı | Benzin | 6 manuel | Ön |
+| Raveau Breton 1.5 | Hatchback | Dizel | 6 manuel | Ön |
+| Kazeno Akari 1.6 | Sportif sedan | Benzin | 5 manuel | Ön |
+| Hanaro Boram 1.4 | Şehir hatchback | Benzin | 4 otomatik | Ön |
+| Tomari Hikawa 1.8 | Sedan | Hibrit | 6 otomatik | Ön |
+| Falkenau Silvan 2.0 | Steyşın | Dizel | 7 otomatik | Dört |
+| Marsten Regent 200 | Üst sınıf sedan | Benzin | 7 otomatik | Arka |
+
+## Çalıştırma
+
+`play.bat` dosyasını aç ya da bu klasörde `npx serve` çalıştır. `index.html` doğrudan açılırsa oyun başlamaz.
+
+## Yapı
+
+- `js/mapdata.js`: gerçek yol ve yükseklik verisi. `node tools/build-map.mjs <çalışma klasörü>` üretir (yaklaşık 350 MB yükseklik verisi indirir, sonra yeniden kullanır), elle düzenlenmez. Yatay ölçek 1:10, dikey 1:3.
+- `js/world.js`: yol kesiti, arazi, zemin, yol kenarı, çarpışmalar.
+- `js/physics.js`: SI birimleriyle araç fiziği. `js/cars.js`: araçlar; vites kutusu modele bağlıdır.
+- `js/traffic.js`: diğer araçlar ve trafik ışıkları. `js/fleet.js`: araçların modelleri. `js/signs.js`: KGM standardına göre levhalar.
+- `js/hud.js`: arayüz ve harita. `js/font.js`: piksel yazı tipi. `js/settings.js`: ayarlar.
+- `js/sky.js`: saat, hava ve ışık. `js/radio.js`: istasyonlar ve besteleri. `js/cockpit.js`: araba içleri.
+- `js/scenery.js`: dünyanın çizimi. `js/main.js`: oyun döngüsü ve kamera.
+
+Dosya eklerken `sw.js` listesini güncelle. Testler: `node --test`
+
+## Veri ve lisans
+
+- Yol: © OpenStreetMap katkıcıları, [ODbL](https://www.openstreetmap.org/copyright). `js/mapdata.js` içindeki işlenmiş yol verisi de ODbL ile paylaşılır.
+- Yükseklik: Copernicus WorldDEM-30 kullanılarak üretilmiştir © DLR e.V. 2010-2014 ve © Airbus Defence and Space GmbH 2014-2018; AB ve ESA tarafından COPERNICUS kapsamında sağlanmıştır, tüm hakları saklıdır.
+
+Araba markaları, modeller, radyo istasyonları, benzinlikler ve dinlenme tesisleri kurgusaldır. Yerleşimlerin yeri gerçek, binaları temsilidir.

@@ -1,0 +1,126 @@
+// Road signs in the shapes and colours of the KGM standard ("Karayolu Trafik Isaretleme Standartlari - 1").
+// A sign faces the driver: u runs to the driver's right, y up, and every layer lies a little in front of the last.
+import { eachRun, textWidth } from './font.js';
+import { quad } from './models.js';
+import { T } from './textures.js';
+
+const BLUE = [0.05, 0.27, 0.62], WHITE = [0.96, 0.96, 0.95], BLACK = [0.07, 0.07, 0.08], RED = [0.8, 0.09, 0.1], STEEL = [0.56, 0.58, 0.6], AMBER = [0.95, 0.68, 0.1], GREEN = [0.1, 0.6, 0.3];
+const LETTER = 0.3;
+
+export const local = o => { const c = Math.cos(o.h), s = Math.sin(o.h); return (u, y, v) => [o.x + c * u - s * v, o.y + y, o.z + s * u + c * v]; };
+
+class Panel {
+  constructor(b, o) { this.b = b; this.at = local(o); this.depth = 0.06; }
+  layer() { this.depth += 0.022; return this; }
+  shape(pts, c) { // convex, from corner points [u, y]
+    for (let k = 1; k < pts.length - 1; k += 2) {
+      const p = [pts[0], pts[k], pts[k + 1], pts[Math.min(k + 2, pts.length - 1)]];
+      quad(this.b, p.map(([u, y]) => this.at(u, y, this.depth)), T.REFLEX, c);
+    }
+    return this;
+  }
+  rect(u0, y0, u1, y1, c) { return this.shape([[u0, y0], [u1, y0], [u1, y1], [u0, y1]], c); }
+  disc(u, y, r, c, n = 16, turn = 0) { return this.shape(Array.from({ length: n }, (_, k) => { const a = (k + turn) / n * Math.PI * 2; return [u + Math.cos(a) * r, y + Math.sin(a) * r]; }), c); }
+  stroke(a, b, w, c) { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l * w / 2, ny = (b[0] - a[0]) / l * w / 2; return this.shape([[a[0] - nx, a[1] - ny], [b[0] - nx, b[1] - ny], [b[0] + nx, b[1] + ny], [a[0] + nx, a[1] + ny]], c); }
+  // align: 0 starts at u, 0.5 is centred on it, 1 ends there; y is the foot of the letters
+  text(s, u, y, h, c, align = 0) {
+    const px = h / 7, x = u - align * textWidth(s) * px;
+    eachRun(s, (i, row, n) => this.rect(x + i * px, y + (6 - row) * px, x + (i + n) * px, y + (7 - row) * px, c));
+    return this;
+  }
+  // Plate with a border line set in from the edge
+  plate(u0, y0, u1, y1, fill, line) { const e = 0.05, d = 0.1; return this.rect(u0, y0, u1, y1, fill).layer().rect(u0 + e, y0 + e, u1 - e, y1 - e, line).layer().rect(u0 + d, y0 + d, u1 - d, y1 - d, fill).layer(); }
+  post(u, top, r = 0.045) {
+    const k = [[-r, r], [r, r], [r, -r], [-r, -r]];
+    for (let i = 0; i < 4; i++) { const p = k[i], q = k[(i + 1) % 4]; quad(this.b, [this.at(u + p[0], -1, p[1]), this.at(u + q[0], -1, q[1]), this.at(u + q[0], top, q[1]), this.at(u + p[0], top, p[1])], T.WHITE, STEEL, 1, 1, 1, i % 2 ? 0.8 : 1); }
+    return this;
+  }
+  // Grey back, seen by the traffic coming the other way
+  back(u0, y0, u1, y1) { quad(this.b, [this.at(u1, y0, 0.05), this.at(u0, y0, 0.05), this.at(u0, y1, 0.05), this.at(u1, y1, 0.05)], T.WHITE, STEEL, 1, 1, 1, 0.85); return this; }
+}
+
+const triangle = (p, y, side, c, inset = 0) => { const h = side * 0.866; p.shape([[-side / 2 + inset * 1.73, y + inset], [side / 2 - inset * 1.73, y + inset], [0, y + h - inset * 2]], c); return h; };
+
+const DRAW = {
+  town(p, o, y) { const w = o.wide / 2, h = LETTER + 0.5; p.back(-w, y, w, y + h).plate(-w, y, w, y + h, BLUE, WHITE).text(o.text, 0, y + 0.21, LETTER, WHITE, 0.5); return [w * 0.6, h]; },
+  end(p, o, y) { const [u, h] = DRAW.town(p, o, y), w = o.wide / 2 - 0.12; p.layer().stroke([-w, y + 0.13], [w, y + h - 0.13], 0.13, RED); return [u, h]; },
+  far(p, o, y) {
+    const w = o.wide / 2, h = o.rows.length * 0.52 + 0.62;
+    p.back(-w, y, w, y + h).plate(-w, y, w, y + h, BLUE, WHITE);
+    const n = textWidth(o.text) * 0.2 / 7 / 2;
+    p.rect(-n - 0.08, y + h - 0.44, n + 0.08, y + h - 0.14, WHITE).layer().rect(-n - 0.05, y + h - 0.41, n + 0.05, y + h - 0.17, BLUE).layer().text(o.text, 0, y + h - 0.39, 0.2, WHITE, 0.5);
+    o.rows.forEach(([name, km], i) => { const at = y + h - 0.98 - i * 0.52; p.text(name, -w + 0.22, at, LETTER, WHITE).text(String(km), w - 0.22, at, LETTER, WHITE, 1); });
+    return [w * 0.6, h];
+  },
+  limit(p, o, y) { const r = o.size / 2; p.back(-r * 0.7, y + r * 0.3, r * 0.7, y + r * 1.7).disc(0, y + r, r, RED).layer().disc(0, y + r, r * 0.78, WHITE).layer(); const h = r * (o.text.length > 2 ? 0.58 : 0.78); p.text(o.text, 0, y + r - h / 2, h, BLACK, 0.5); return [0, o.size]; },
+  stop(p, o, y) { const r = o.size / 2; p.disc(0, y + r, r, WHITE, 8, 0.5).layer().disc(0, y + r, r * 0.92, RED, 8, 0.5).layer().text(o.text, 0, y + r - 0.1, 0.2, WHITE, 0.5); return [0, o.size]; },
+  warn(p, o, y) { p.back(-o.size * 0.25, y + 0.05, o.size * 0.25, y + o.size * 0.5); const h = triangle(p, y, o.size, RED); p.layer(); triangle(p, y, o.size, WHITE, o.size * 0.075); p.layer(); return h; },
+  bend(p, o, y) {
+    const h = DRAW.warn(p, o, y), k = o.size / 1.35, d = o.right ? 1 : -1, at = (u, v) => [u * k * d, y + v * k], w = 0.09 * k;
+    p.stroke(at(-0.12, 0.2), at(-0.12, 0.45), w, BLACK).stroke(at(-0.12, 0.45), at(0.1, 0.62), w, BLACK);
+    const tip = [at(0.05, 0.5), at(0.22, 0.7), at(-0.03, 0.7)];
+    p.shape(d > 0 ? tip : [...tip].reverse(), BLACK);
+    return [0, h];
+  },
+  grade(p, o, y) {
+    const h = DRAW.warn(p, o, y), k = o.size / 1.35, w = 0.3 * k, y0 = y + 0.17 * k;
+    p.shape(o.up ? [[-w, y0], [w, y0], [w, y0 + 0.26 * k]] : [[-w, y0], [w, y0], [-w, y0 + 0.26 * k]], BLACK).text(o.text, 0, y + 0.52 * k, 0.17 * k, BLACK, 0.5);
+    return [0, h];
+  },
+  lights(p, o, y) {
+    const h = DRAW.warn(p, o, y), k = o.size;
+    p.rect(-0.08 * k, y + 0.14 * k, 0.08 * k, y + 0.58 * k, BLACK).layer();
+    [GREEN, AMBER, RED].forEach((c, i) => p.disc(0, y + (0.22 + i * 0.14) * k, 0.052 * k, c, 8));
+    return [0, h];
+  },
+  // Service signs: blue with the symbol on a white field
+  service(p, y) { p.back(-0.45, y, 0.45, y + 1.35).rect(-0.45, y, 0.45, y + 1.35, BLUE).layer().rect(-0.33, y + 0.36, 0.33, y + 1.1, WHITE).layer(); },
+  fuel(p, o, y) {
+    DRAW.service(p, y);
+    p.rect(-0.2, y + 0.45, 0.08, y + 1.0, BLACK).stroke([0.1, y + 0.55], [0.2, y + 0.55], 0.04, BLACK).stroke([0.2, y + 0.53], [0.2, y + 0.92], 0.04, BLACK).stroke([0.2, y + 0.9], [0.1, y + 1.0], 0.04, BLACK).layer().rect(-0.15, y + 0.78, 0.03, y + 0.94, WHITE);
+    return [0, 1.35];
+  },
+  rest(p, o, y) {
+    DRAW.service(p, y);
+    // Tea glass on its saucer
+    p.shape([[-0.1, y + 0.55], [0.1, y + 0.55], [0.07, y + 0.75], [0.12, y + 0.98], [-0.12, y + 0.98], [-0.07, y + 0.75]], BLACK).rect(-0.2, y + 0.48, 0.2, y + 0.53, BLACK).layer().shape([[-0.075, y + 0.58], [0.075, y + 0.58], [0.05, y + 0.75], [0.08, y + 0.88], [-0.08, y + 0.88], [-0.05, y + 0.75]], [0.72, 0.2, 0.08]);
+    return [0, 1.35];
+  },
+  // White arrow plate with the village and its distance
+  village(p, o, y) {
+    const w = o.wide / 2, h = 0.46, d = o.right ? 1 : -1, tip = 0.24;
+    const body = (e, c) => { const q = [[-w + e, y + e], [w - tip - e * 0.4, y + e], [w - e * 1.4, y + h / 2], [w - tip - e * 0.4, y + h - e], [-w + e, y + h - e]].map(([u, v]) => [u * d, v]); p.shape(d > 0 ? q : q.reverse(), c).layer(); };
+    p.back(-w + 0.2, y, w - 0.2, y + h);
+    body(0, WHITE); body(0.03, BLACK); body(0.06, WHITE);
+    if (d > 0) p.text(o.text, -w + 0.16, y + 0.13, 0.2, BLACK).text(o.km, w - tip - 0.06, y + 0.13, 0.2, BLACK, 1);
+    else p.text(o.km, -w + tip + 0.06, y + 0.13, 0.2, BLACK).text(o.text, w - 0.16, y + 0.13, 0.2, BLACK, 1);
+    return [w * 0.55, h];
+  },
+};
+
+export function signMesh(b, o) {
+  const p = new Panel(b, o), y = o.town ? 2.2 : 1.5, [u, h] = DRAW[o.type](p, o, y);
+  for (const k of u ? [-u, u] : [0]) p.post(k, y + h * 0.92);
+}
+
+// Name board of a filling station or rest area, readable from both sides
+export function boardMesh(b, o, y, wide, tall, fill) {
+  for (const turn of [0, Math.PI]) {
+    const p = new Panel(b, { ...o, h: o.h + turn }), words = o.name.split(' '), first = words.slice(0, -1 - (o.name.includes('TESİSİ') ? 1 : 0)).join(' '), rest = o.name.slice(first.length + 1);
+    const size = s => Math.min(tall * 0.3, (wide - 0.3) / textWidth(s) * 7);
+    p.rect(-wide / 2, y, wide / 2, y + tall, fill).layer().text(first, 0, y + tall * 0.54, size(first), WHITE, 0.5).text(rest, 0, y + tall * 0.14, size(rest) * 0.8, [0.97, 0.8, 0.35], 0.5);
+  }
+}
+
+// Traffic light: pole with an arm over the lane; the lamps are lit each frame
+export const LAMPS = [[0.55, 'red'], [0.27, 'amber'], [0, 'green']];
+export const HEADS = [[0, 2.5], [-3.2, 5.1]];
+export function signalMesh(b, o) {
+  const p = new Panel(b, o);
+  p.post(0, 5.9, 0.07);
+  p.depth = 0; p.stroke([0, 5.85], [-3.2, 5.95], 0.09, STEEL);
+  for (const [u, y] of HEADS) {
+    p.back(u - 0.17, y - 0.18, u + 0.17, y + 0.73); p.depth = 0.1; p.rect(u - 0.17, y - 0.18, u + 0.17, y + 0.73, BLACK).layer();
+    for (const [dy] of LAMPS) p.disc(u, y + dy, 0.11, [0.17, 0.17, 0.18], 8);
+  }
+}
