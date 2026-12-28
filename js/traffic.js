@@ -63,9 +63,10 @@ export class Traffic {
       let s = ps + d;
       // Some come along the other road of a fork nearby
       for (const l of FORKS) {
-        if (run.id && runOf(l.end) !== run) continue;
-        const rest = Math.abs(d) - Math.abs(ps - (run.id ? l.end : l.s));
-        if (rest > 40 && (run.id || this.rng() < 0.4)) s = run.id ? l.s + Math.sign(d) * rest : l.end + l.out * rest;
+        const off = runOf(l.end) === run;
+        if (!off && runOf(l.s) !== run) continue;
+        const rest = Math.abs(d) - Math.abs(ps - (off ? l.end : l.s));
+        if (rest > 40 && (off || this.rng() < 0.4)) s = off ? l.s + Math.sign(d) * rest : l.end + l.out * rest;
       }
       if (runOf(s) === run && Math.abs(s - ps) < (all ? 45 : QUIET) || !inside(s, 30) || this.cars.some(c => c.dir === dir && Math.abs(c.s - s) < 26 + c.half) || JUNCTIONS.some(j => Math.abs(j.s - s) < 24)) continue;
       this.cars.push(this.make(this.pick(), s, dir));

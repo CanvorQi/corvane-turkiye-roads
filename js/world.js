@@ -42,11 +42,11 @@ export const TOWNS = PLACES.map((p, i) => {
   return { name: p.name, size: p.size, city: p.size === 3, s: p.s, from: Math.max(run.from, p.s - r, a ? (a.s + p.s) / 2 + 20 : 0), to: Math.min(run.to, p.s + r, b ? (b.s + p.s) / 2 - 20 : Infinity) };
 });
 export const townAt = s => TOWNS.find(t => s >= t.from && s < t.to);
-// Places along each road, and beyond an end that meets the main road the town that waits there; that one has no s of its own
+// Places along each road, and beyond an end that meets another road the town that waits there; that one has no s of its own
 export const STOPS = RUNS.map(run => {
   const list = TOWNS.filter(t => runOf(t.s) === run);
   for (const l of LINKS) if (runOf(l.end) === run && !list.some(t => Math.abs(t.s - l.end) < 300)) {
-    const t = TOWNS.filter(q => q.size > 1 && runOf(q.s) === RUNS[0]).sort((a, b) => Math.abs(a.s - l.s) - Math.abs(b.s - l.s))[0];
+    const t = TOWNS.filter(q => q.size > 1 && runOf(q.s) === runOf(l.s)).sort((a, b) => Math.abs(a.s - l.s) - Math.abs(b.s - l.s))[0];
     list.push({ ...t, s: l.end - l.out * Math.abs(t.s - l.s), beyond: true });
   }
   return list;
@@ -60,7 +60,7 @@ export function goals(s, dir) {
 export function apart(a, b) {
   const p = runOf(a), q = runOf(b);
   if (p === q) return Math.abs(a - b);
-  return FORKS.reduce((d, l) => { const on = r => (r.id ? l.end : l.s), fits = r => !r.id || runOf(l.end) === r; return fits(p) && fits(q) ? Math.min(d, Math.abs(a - on(p)) + Math.abs(b - on(q))) : d; }, Infinity);
+  return FORKS.reduce((d, l) => { const m = runOf(l.s), o = runOf(l.end); return p === m && q === o ? Math.min(d, Math.abs(a - l.s) + Math.abs(b - l.end)) : p === o && q === m ? Math.min(d, Math.abs(a - l.end) + Math.abs(b - l.s)) : d; }, Infinity);
 }
 // Stretches of broken tarmac, out in the country
 const BAD = road.map((_, i) => !townAt(i * STEP) && (THIN[i] > 0.9 || hash(Math.floor(i / 70), 77) > 0.87));
@@ -172,7 +172,7 @@ export const BAY = 34;                       // how far a bay reaches out from t
 export const BAYS = [];
 export const bayAt = (s, side) => BAYS.find(b => b.side === side && s >= b.from && s < b.to);
 {
-  const FUEL = ['ÇINAR PETROL', 'DEFNE PETROL', 'ÜÇ İNCİR PETROL', 'EGE YILDIZI PETROL'], REST = ['MENDERES DİNLENME TESİSİ', 'YÖRÜK DİNLENME TESİSİ', 'GÖL DİNLENME TESİSİ', 'GÜL DİNLENME TESİSİ'];
+  const FUEL = ['ÇINAR PETROL', 'DEFNE PETROL', 'ÜÇ İNCİR PETROL', 'EGE YILDIZI PETROL'], REST = ['MENDERES DİNLENME TESİSİ', 'YÖRÜK DİNLENME TESİSİ', 'GÖL DİNLENME TESİSİ', 'GÜL DİNLENME TESİSİ'], HIGHLAND = ['HAŞHAŞ DİNLENME TESİSİ', 'SUCUK LOKUM KONAĞI', 'KALE DİNLENME TESİSİ'];
   const fits = (s, side) => {
     for (let d = -90; d <= 90; d += 10) {
       const i = Math.round((s + d) / STEP), p = road[i], q = road[i + 3];
@@ -185,7 +185,7 @@ export const bayAt = (s, side) => BAYS.find(b => b.side === side && s >= b.from 
   };
   for (const r of RUNS) for (let last = -2000, s = r.from + (r.id ? 400 : 1200); s < r.to - 400; s += 40) {
     if (s - last < 1900 || forkNear(s, 260)) continue;
-    const n = BAYS.length, side = [1, -1, -1, 1][n % 4], kind = n % 3 === 2 ? 'rest' : 'fuel', list = kind === 'rest' ? REST : FUEL;
+    const n = BAYS.length, side = [1, -1, -1, 1][n % 4], kind = n % 3 === 2 ? 'rest' : 'fuel', list = kind === 'fuel' ? FUEL : r.id > 1 ? HIGHLAND : REST;
     if (fits(s, side)) { BAYS.push({ kind, side, s, from: s - 36, to: s + 36, name: list[Math.floor(n / 3 + (kind === 'rest' ? 0 : n % 3)) % list.length] }); last = s; }
   }
 }
@@ -359,7 +359,9 @@ export const limitAt = s => LIMIT[Math.round(fix(s) / STEP)];
 // Country by country: what grows where. The main road runs east all the way, so x tells most regions apart
 const placeX = name => PLACES.find(p => p.name === name).x;
 const FIGS = placeX('ORTAKLAR'), COTTON = placeX('NAZİLLİ'), VINES = placeX('SARAYKÖY'), STEPPE = placeX('BOZKURT'), ROSES = placeX('KEÇİBORLU') - 500, APPLES = placeX('ISPARTA') + 450, SOUTH = PLACES.find(p => p.name === 'BURDUR').z - 250;
-export const regionAt = (x, z = 0) => (x > ROSES && z > SOUTH ? 'steppe' : x > APPLES ? 'apple' : x < FIGS ? 'olive' : x < COTTON ? 'fig' : x < VINES ? 'cotton' : x < STEPPE ? 'vine' : x < ROSES ? 'steppe' : 'rose');
+// North of the rose country: orchards by the lakes, and poppies on the high plain around Afyonkarahisar
+const POPPIES = [placeX('DİNAR') - 600, PLACES.find(p => p.name === 'SENİRKENT').z - 450], CHERRIES = [placeX('ULUBORLU') - 900, PLACES.find(p => p.name === 'ULUBORLU').z + 300, placeX('ULUBORLU') + 350];
+export const regionAt = (x, z = 0) => (x > POPPIES[0] && z < POPPIES[1] ? 'poppy' : x > CHERRIES[0] && z < CHERRIES[1] ? (x < CHERRIES[2] ? 'cherry' : 'apple') : x > ROSES && z > SOUTH ? 'steppe' : x > APPLES ? 'apple' : x < FIGS ? 'olive' : x < COTTON ? 'fig' : x < VINES ? 'cotton' : x < STEPPE ? 'vine' : x < ROSES ? 'steppe' : 'rose');
 
 // Guard rails where the ground falls away: [first, last, side] in road points
 export const RAILS = [];
@@ -384,6 +386,7 @@ export const poleAt = s => { const p = point(s, halfWidth(s) + 9), q = sideAt(p.
 export const chunkKey = (x, z) => key(Math.floor(x / CHUNK), Math.floor(z / CHUNK));
 const standing = new Map();
 const spot = k => { if (!standing.has(k)) standing.set(k, []); return standing.get(k); };
+export const SPRINGS = []; // where steam rises
 const stand = o => { o.y = base(o.x, o.z) + (o.lift || 0); spot(chunkKey(o.x, o.z)).push(o); };
 const around = (x, z) => { const out = []; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) out.push(...standing.get(chunkKey(x + i * CHUNK, z + j * CHUNK)) || []); return out; };
 {
@@ -391,7 +394,7 @@ const around = (x, z) => { const out = []; for (let i = -1; i <= 1; i++) for (le
   const build = (o, s) => {
     const p = project(o.x, o.z), r = Math.hypot(o.w, o.d) / 2;
     const v = sideAt(o.x, o.z);
-    if (p && Math.abs(p.lat) < halfWidth(p.s) + r + 3 || v && v.d < v.half + r + 1 || water(o.x, o.z) || around(o.x, o.z).some(q => q.lift && Math.hypot(q.x - o.x, q.z - o.z) < 105) || around(o.x, o.z).some(q => q.w && Math.hypot(q.x - o.x, q.z - o.z) < r + Math.hypot(q.w, q.d) / 2 + 1)) return false;
+    if (p && Math.abs(p.lat) < halfWidth(p.s) + r + 3 || v && v.d < v.half + r + 1 || water(o.x, o.z) || around(o.x, o.z).some(q => (q.lift || q.kind === 'karahisar') && Math.hypot(q.x - o.x, q.z - o.z) < 105) || around(o.x, o.z).some(q => q.w && Math.hypot(q.x - o.x, q.z - o.z) < r + Math.hypot(q.w, q.d) / 2 + 1)) return false;
     stand({ ...o, s, r: 0 });
     return true;
   };
@@ -400,6 +403,18 @@ const around = (x, z) => { const out = []; for (let i = -1; i <= 1; i++) for (le
     const c = closest(...SIGHTS.castle).s, t = townAt(c).to + 45;
     for (const [kind, s, lat, w, d, lift] of [['castle', c, 74, 44, 44, 12], ['ruins', t, 46, 34, 16, 0]]) { const p = point(s, lat); stand({ kind, x: p.x, z: p.z, h: heading(s) + (lift ? 0 : Math.PI / 2), w, d, r: 0, lift }); }
   }
+  // The black rock of Afyonkarahisar with its fort, over the town. Only low houses stand on its side of the road, so that it shows
+  let fort;
+  {
+    const e = project(...SIGHTS.karahisar) || closest(...SIGHTS.karahisar), p = point(e.s, Math.sign(e.lat || 1) * 58);
+    stand({ kind: 'karahisar', x: p.x, z: p.z, h: heading(e.s), w: 60, d: 60, r: 0 });
+    fort = { s: e.s, side: Math.sign(e.lat || 1) };
+  }
+  // Hot springs at Sandikli and a marble quarry between Afyonkarahisar and Suhut, at the first place with room
+  const roomFor = (from, to, out, o) => { for (let s = from; s < to; s += 12) for (const k of [1, -1]) { const lat = k * (halfWidth(s) + out), p = point(s, lat); if (!bayAt(s, k) && !forkNear(s, 90) && Math.abs(natural(p.x, p.z) - point(s, 0).y) < 9 && build({ ...o, x: p.x, z: p.z, h: heading(s) + (k > 0 ? -1 : 1) * Math.PI / 2 }, s)) { const q = standing.get(chunkKey(p.x, p.z)).at(-1); return q; } } };
+  const town = name => TOWNS.find(t => t.name === name), spring = roomFor(town('SANDIKLI').to + 60, town('SANDIKLI').to + 900, 24, { kind: 'thermal', w: 30, d: 16 });
+  if (spring) SPRINGS.push(spring);
+  roomFor(town('AFYONKARAHİSAR').to + 250, town('ŞUHUT').from, 46, { kind: 'quarry', w: 56, d: 44 });
   for (const t of TOWNS) {
     const mid = (t.from + t.to) / 2, side = rng() < 0.5 ? -1 : 1, m = point(mid, side * (halfWidth(mid) + 30));
     build({ kind: 'mosque', x: m.x, z: m.z, h: heading(mid), w: 15, d: 15 }, mid);
@@ -407,7 +422,7 @@ const around = (x, z) => { const out = []; for (let i = -1; i <= 1; i++) for (le
       for (let s = t.from + 10; s < t.to - 10; s += (t.city ? 22 : 19) + rng() * 9) {
         const lat = k * (halfWidth(s) + (t.city ? 17 : 14) + row * (t.city ? 27 : 23) + rng() * 5), p = point(s, lat), h = heading(s) + (k > 0 ? -1 : 1) * Math.PI / 2;
         if (rng() < 0.12) continue;
-        const flat = t.city ? rng() < 0.92 : rng() < 0.22;
+        const flat = (t.city ? rng() < 0.92 : rng() < 0.22) && !(k === fort.side && Math.abs(s - fort.s) < 420);
         build(flat ? { kind: 'flats', x: p.x, z: p.z, h, w: 13 + rng() * 5, d: 11 + rng() * 3, floors: t.city ? 4 + Math.floor(rng() * 5) : 3, paint: pick(FLATS) }
           : { kind: 'house', x: p.x, z: p.z, h: h + (rng() - 0.5) * 0.3, w: 8 + rng() * 4, d: 7 + rng() * 2, floors: rng() < 0.45 ? 2 : 1, paint: pick(HOUSES) }, s);
       }
@@ -476,7 +491,7 @@ const around = (x, z) => { const out = []; for (let i = -1; i <= 1; i++) for (le
       // Distances after every district: the next district, the next province, the end of the route
       if (t.size < 2) return;
       const rest = ahead.slice(i + 1), rows = [rest.find(q => q.size > 1), rest.find(q => q.size > 2), rest.at(-1)].filter((q, k, all) => q && all.indexOf(q) === k);
-      if (rows.length) sign(leave + dir * 55, dir, { type: 'far', rows: rows.map(q => [q.name, Math.round(Math.abs(q.s - leave) * SCALE / 1000)]), text: 'D' + numberAt(fix(leave + dir * 55)), wide: Math.max(...rows.map(q => wideOf(q.name + '     '))) });
+      if (rows.length) sign(leave + dir * 55, dir, { type: 'far', rows: rows.map(q => [q.name, Math.round(Math.abs(q.s - leave) * SCALE / 1000)]), text: numberAt(fix(leave + dir * 55)), wide: Math.max(...rows.map(q => wideOf(q.name + '     '))) });
     });
     // Speed limits where they change
     for (let i = dir > 0 ? run.first + 2 : run.last - 2, last = 0, put = -1e9; i > run.first && i < run.last; i += dir) {
@@ -522,7 +537,7 @@ const around = (x, z) => { const out = []; for (let i = -1; i <= 1; i++) for (le
       if (rng() > (t ? 0.16 : 0.2)) continue;
       const lat = k * (halfWidth(s) + 7 + rng() ** 1.6 * 44), p = point(s, lat), q = project(p.x, p.z);
       if (q && Math.abs(q.lat) < halfWidth(q.s) + 5 || onSide(p.x, p.z, 3) || bayAt(s, k) || water(p.x, p.z) || around(p.x, p.z).some(o => o.kind === 'sign' && Math.hypot(o.x - p.x, o.z - p.z) < 7 || o.w && Math.hypot(o.x - p.x, o.z - p.z) < o.w * 0.8 + 1)) continue;
-      const kind = regionAt(p.x, p.z) === 'apple' && up < 1100 ? pick(['apple', 'apple', 'poplar', 'bush']) : up < 450 ? pick(regionAt(p.x) === 'olive' ? ['olive', 'olive', 'poplar', 'pine'] : ['fig', 'fig', 'poplar', 'olive']) : up < 750 ? pick(['pine', 'pine', 'bush', 'poplar']) : pick(['bush', 'bush', 'poplar', 'pine']);
+      const fruit = regionAt(p.x, p.z), kind = (fruit === 'apple' || fruit === 'cherry') && up < 1100 ? pick([fruit, fruit, 'poplar', 'bush']) : up < 450 ? pick(regionAt(p.x) === 'olive' ? ['olive', 'olive', 'poplar', 'pine'] : ['fig', 'fig', 'poplar', 'olive']) : up < 750 ? pick(['pine', 'pine', 'bush', 'poplar']) : pick(['bush', 'bush', 'poplar', 'pine']);
       stand({ kind, x: p.x, z: p.z, h: rng() * 6, size: 0.8 + rng() * 0.5, r: kind === 'bush' ? 0 : 0.35 });
       if (kind === 'poplar') for (let n = 1; n < 4; n++) { const e = point(s + n * 5, lat); if (!onSide(e.x, e.z, 3) && !bayAt(s + n * 5, k) && !around(e.x, e.z).some(o => o.w && Math.hypot(o.x - e.x, o.z - e.z) < o.w * 0.8 + 1)) stand({ kind, x: e.x, z: e.z, h: n, size: 0.8 + rng() * 0.5, r: 0.35 }); }
     }
@@ -540,8 +555,8 @@ export function objects(ci, cj) {
   const rng = makeRng((ci + 999) * 7919 + cj + 999), x0 = ci * CHUNK, z0 = cj * CHUNK, up = natural(x0 + 80, z0 + 80) * RISE;
   const region = regionAt(x0 + 80, z0 + 80), wood = noise(ci * 0.37 + 5, cj * 0.37) > 0.05 && up > 500 && up < 1700, n = wood ? 26 : up < 1900 ? 9 : 2;
   // Orchards in rows on the plain
-  const grove = !wood && { olive: 'olive', fig: 'fig', apple: 'apple' }[region];
-  if (grove && up < (region === 'apple' ? 1080 : 400) && noise(ci * 0.61, cj * 0.61 + 9) > 0) {
+  const grove = !wood && { olive: 'olive', fig: 'fig', apple: 'apple', cherry: 'cherry' }[region];
+  if (grove && up < (region === 'apple' || region === 'cherry' ? 1080 : 400) && noise(ci * 0.61, cj * 0.61 + 9) > 0) {
     for (let u = 8; u < CHUNK; u += 13) for (let v = 8; v < CHUNK; v += 13) {
       const x = x0 + u + rng() * 1.5, z = z0 + v + rng() * 1.5;
       if (rng() < 0.08 || project(x, z) || sideAt(x, z) || water(x, z) || list.some(o => o.w && Math.hypot(o.x - x, o.z - z) < o.w)) continue;

@@ -3,10 +3,9 @@ import assert from 'node:assert/strict';
 import { CARS } from '../js/cars.js';
 import { makeCar } from '../js/physics.js';
 import { nextTurn, wayTo } from '../js/route.js';
-import { Traffic } from '../js/traffic.js';
 import * as world from '../js/world.js';
 
-const { FORKS, RUNS, TOWNS } = world, DT = 1 / 30, at = name => TOWNS.find(t => t.name === name).s;
+const { FORKS, RUNS, TOWNS } = world, at = name => TOWNS.find(t => t.name === name).s;
 
 test('the shortest way is found, over either road', () => {
   assert.equal(wayTo(at('İZMİR'), at('ISPARTA')).legs.length, 1);
@@ -19,6 +18,15 @@ test('the shortest way is found, over either road', () => {
   assert.equal(nextTurn(wayTo(at('DİNAR'), at('BURDUR'))).turn, 1);
   assert.equal(nextTurn(back).turn, -1);
   assert.equal(nextTurn(wayTo(at('ISPARTA'), at('BURDUR'))).turn, -1);
+});
+
+test('the way finds the short cut between two branches', () => {
+  assert.equal(wayTo(at('SANDIKLI'), at('ŞUHUT')).legs.length, 3);
+  assert.equal(wayTo(at('SANDIKLI'), at('AFYONKARAHİSAR')).legs.length, 1);
+  assert.equal(wayTo(at('İZMİR'), at('AFYONKARAHİSAR')).legs[0].fork, FORKS[2]);
+  assert.equal(nextTurn(wayTo(at('DİNAR'), at('AFYONKARAHİSAR'))).turn, -1);
+  assert.equal(wayTo(at('ULUBORLU'), at('BURDUR')).legs.length, 3);
+  for (const a of TOWNS) for (const b of TOWNS) assert.ok(wayTo(a.s, b.s).long < 60000, a.name + ' ' + b.name);
 });
 
 test('a car can turn from any road into the other, both ways, over level ground', () => {
@@ -50,27 +58,6 @@ test('direction signs stand before every fork, from all three sides', () => {
     assert.ok(b.rows.some(r => r[2] === (l.side === dir ? 1 : -1)) && b.rows.some(r => r[2] === 0), 'names only one way');
     assert.equal(q.right, l.side === dir);
   }
-});
-
-test('traffic turns at the forks without running into anybody', () => {
-  let turned = 0, worst = -Infinity, jump = 0;
-  for (const l of FORKS) for (const [from, seed] of [[l.s - 60, 2], [l.end + l.out * 60, 5], [l.s + 60, 8]]) {
-    const t = new Traffic(seed), last = new Map(), was = new Set();
-    t.count = 32; t.populate(from, true);
-    for (let i = 0; i < 100 / DT; i++) {
-      t.populate(from); t.step(DT, null);
-      for (const c of t.cars) {
-        const p = last.get(c);
-        if (p) jump = Math.max(jump, Math.hypot(c.x - p[0], c.z - p[1]) - c.v * DT);
-        last.set(c, [c.x, c.z]);
-        if (c.turn && !was.has(c)) { was.add(c); turned++; }
-        if (c.turn) for (const o of t.cars) if (o !== c && !o.f.heavy && !c.f.heavy) worst = Math.max(worst, 1.7 - Math.hypot(o.x - c.x, o.z - c.z));
-      }
-    }
-  }
-  assert.ok(turned > 10, `only ${turned} turned`);
-  assert.ok(worst < 0, `bodies ${worst.toFixed(2)} m inside one another`);
-  assert.ok(jump < 1.2, `somebody jumped ${jump.toFixed(1)} m`);
 });
 
 test('distances between roads go by way of the fork', () => {

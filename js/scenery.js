@@ -11,7 +11,7 @@ const SUN = [-0.5, 0.74, 0.45];
 
 // ---------- Land ----------
 const CROPS = [[0.62, 0.6, 0.3], [0.42, 0.52, 0.24], [0.74, 0.64, 0.36], [0.5, 0.38, 0.25], [0.36, 0.47, 0.22]];
-const LAVENDER = [0.52, 0.42, 0.68], ROSE = [0.78, 0.5, 0.56], WATER = [0.24, 0.44, 0.56], TRAVERTINE = [0.95, 0.96, 0.95];
+const LAVENDER = [0.52, 0.42, 0.68], ROSE = [0.78, 0.5, 0.56], POPPY = [0.84, 0.78, 0.86], LILAC = [0.7, 0.56, 0.74], WATER = [0.24, 0.44, 0.56], TRAVERTINE = [0.95, 0.96, 0.95];
 const SCRUB = [0.52, 0.52, 0.32], STEPPE = [0.72, 0.64, 0.4], ROCK = [0.6, 0.56, 0.5], PINE = [0.27, 0.36, 0.21], SNOW = [0.93, 0.95, 0.98], EARTH = [0.64, 0.52, 0.38];
 
 function landColour(x, y, z, steep) {
@@ -23,7 +23,7 @@ function landColour(x, y, z, steep) {
   // Patchwork of fields on level ground
   if (steep < 0.16 && up < 1050) {
     const u = x * 0.93 + z * 0.37, v = z * 0.93 - x * 0.37, k = Math.abs(Math.floor(u / 58) * 7 + Math.floor(v / 37) * 13);
-    if (noise(x / 210 + 7, z / 210) > -0.35) c = blend(regionAt(x, z) === 'rose' && k % 5 < 3 ? (k % 5 ? LAVENDER : ROSE) : CROPS[k % 5], c, 0.2);
+    if (noise(x / 210 + 7, z / 210) > -0.35) { const region = regionAt(x, z), n = k % 5; c = blend(region === 'rose' && n < 3 ? (n ? LAVENDER : ROSE) : region === 'poppy' && n % 3 === 0 ? (n ? LILAC : POPPY) : CROPS[n], c, 0.2); }
   }
   if (up > 1000) c = blend(c, PINE, clamp01((up - 1000) / 300) * clamp01(noise(x / 120, z / 120) + 0.7));
   if (steep > 0.34) c = blend(c, up < 700 ? EARTH : ROCK, clamp01((steep - 0.34) * 3.2));
@@ -134,6 +134,8 @@ function turned(b, o, rings, n, tile, c, ox = 0, oz = 0) {
 }
 const SINK = 2.5;  // foundations reach down where the ground falls away
 
+function orchard(b, o, fruit) { const k = o.size; turned(b, o, [[0.17 * k, -1], [0.14 * k, 1.3 * k]], 4, T.BARK, [0.48, 0.38, 0.3]); turned(b, o, [[0.7 * k, 1 * k], [1.7 * k, 1.9 * k], [1.5 * k, 2.9 * k], [0, 3.7 * k]], 6, T.LEAF, [0.34, 0.52, 0.22]); for (let i = 0; i < 5; i++) { const a = i * 1.26 + o.h; block(b, o, 0.22, 0.22, (1.7 + i % 3 * 0.4) * k, (1.7 + i % 3 * 0.4) * k + 0.22, T.WHITE, fruit, 4, 4, Math.cos(a) * 1.62 * k, Math.sin(a) * 1.62 * k); } }
+
 const THINGS = {
   flats(b, o, far) {
     const top = 3.1 * o.floors;
@@ -213,6 +215,31 @@ const THINGS = {
     for (const [x, z] of [[-19, -19], [0, -19], [19, -19], [19, 0], [19, 19], [0, 19], [-19, 19], [-19, 0]]) turned(b, o, [[4, -22], [3, 11], [0, 11]], 8, T.STONE, stone, x, z);
     wall(9, 9, 3, -2, 12);
   },
+  // Afyonkarahisar: a dark rock as high as a tower block, with the fort round its top
+  karahisar(b, o) {
+    const rock = [0.42, 0.37, 0.34], stone = [0.7, 0.62, 0.5], at = local(o), n = 14;
+    const rings = [[37, -14], [35, 5], [29, 20], [25, 38], [21, 56], [17, 70]], p = ([r, y], k) => { const j = (k + n) % n, a = j / n * 6.2832, q = r * (1 + 0.16 * Math.sin(j * 2.4 + y * 0.05)); return at(Math.cos(a) * q, y + (y > 60 ? 0 : 3 * Math.sin(j * 1.9)), Math.sin(a) * q); };
+    for (let i = 1; i < rings.length; i++) for (let k = 0; k < n; k++) face(b, [p(rings[i - 1], k + 1), p(rings[i - 1], k), p(rings[i], k), p(rings[i], k + 1)], T.SOIL, rock.map(v => v * (0.88 + 0.24 * ((k * 5 + i * 3) % 7) / 7)), 4, 4);
+    turned(b, o, [[17, 69.8], [0, 72]], n, T.SOIL, [0.5, 0.48, 0.32]);
+    turned(b, o, [[15.5, 66], [15.2, 75]], n, T.STONE, stone);
+    for (const k of [0, 3, 6, 9, 12]) { const a = k / n * 6.2832; turned(b, o, [[2.6, 66], [2.3, 78], [0, 78]], 6, T.STONE, stone, Math.cos(a) * 14.6, Math.sin(a) * 14.6); }
+    block(b, o, 7, 7, 70, 80, T.STONE, stone, 4, 4, 2, -1);
+  },
+  thermal(b, o) {
+    block(b, o, o.w, 9, -SINK, 0, T.STONE, [0.7, 0.66, 0.6], 4, 4, 0, -3);
+    const at = block(b, o, o.w, 9, 0, 6.4, T.FLATS, [0.94, 0.9, 0.82], 8, 6.2, 0, -3);
+    quad(b, [at(-15, 6.4, 1.5), at(15, 6.4, 1.5), at(15, 6.4, -7.5), at(-15, 6.4, -7.5)], T.WHITE, [0.7, 0.68, 0.66]);
+    boardMesh(b, { ...o, name: 'TERMAL KAPLICA', x: at(0, 0, 1.6)[0], z: at(0, 0, 1.6)[2] }, 6.5, 12, 1.6, [0.1, 0.42, 0.5]);
+    // The hot pool in front
+    block(b, o, 20, 5, -SINK, 0.6, T.STONE, [0.9, 0.88, 0.82], 4, 4, 0, 5);
+    quad(b, [at(-9.6, 0.62, 7.1), at(9.6, 0.62, 7.1), at(9.6, 0.62, 2.9), at(-9.6, 0.62, 2.9)], T.WHITE, [0.36, 0.72, 0.74]);
+  },
+  // Marble cut away in steps, with blocks waiting in front
+  quarry(b, o) {
+    const marble = [0.94, 0.93, 0.9];
+    for (let k = 0; k < 4; k++) { const d = 30 - k * 7.5, y = (k + 1) * 4.5, at = block(b, o, 54 - k * 6, d, k ? y - 4.5 : -8, y, T.SOIL, marble.map(v => v * (1 - k % 2 * 0.07)), 5, 4.5, 0, -22 + d / 2), W = 27 - k * 3; quad(b, [at(-W, y, -22 + d), at(W, y, -22 + d), at(W, y, -22), at(-W, y, -22)], T.SOIL, marble, 9, 5); }
+    for (let k = 0; k < 6; k++) { const u = -20 + k * 8, at = block(b, o, 3.4, 2.2, -SINK, 2 + k % 2 * 1.4, T.WHITE, marble, 4, 4, u, 14 + k % 3 * 2), y = 2 + k % 2 * 1.4, v = 14 + k % 3 * 2; quad(b, [at(u - 1.7, y, v + 1.1), at(u + 1.7, y, v + 1.1), at(u + 1.7, y, v - 1.1), at(u - 1.7, y, v - 1.1)], T.WHITE, marble); }
+  },
   ruins(b, o) {
     const marble = [0.93, 0.9, 0.84];
     block(b, o, 32, 12, -SINK, 0.8, T.STONE, marble, 4, 4);
@@ -249,7 +276,8 @@ const THINGS = {
   pine(b, o) { const k = o.size; turned(b, o, [[0.22 * k, -1], [0.18 * k, 2 * k]], 4, T.BARK, [0.45, 0.32, 0.24]); turned(b, o, [[2.2 * k, 1.5 * k], [0.7 * k, 4.6 * k]], 6, T.LEAF, [0.24, 0.38, 0.2]); turned(b, o, [[1.7 * k, 3.9 * k], [0, 8.2 * k]], 6, T.LEAF, [0.28, 0.44, 0.23]); },
   olive(b, o) { const k = o.size; turned(b, o, [[0.24 * k, -1], [0.2 * k, 1.3 * k]], 4, T.BARK, [0.42, 0.37, 0.31]); turned(b, o, [[0.5 * k, 1.1 * k], [2 * k, 2 * k], [1.9 * k, 3 * k], [0, 4.1 * k]], 6, T.LEAF, [0.5, 0.56, 0.38]); },
   fig(b, o) { const k = o.size; turned(b, o, [[0.2 * k, -1], [0.16 * k, 1.2 * k]], 4, T.BARK, [0.62, 0.58, 0.52]); turned(b, o, [[0.8 * k, 0.9 * k], [2.3 * k, 1.9 * k], [1.7 * k, 3.1 * k], [0, 3.7 * k]], 6, T.LEAF, [0.36, 0.54, 0.24]); },
-  apple(b, o) { const k = o.size; turned(b, o, [[0.17 * k, -1], [0.14 * k, 1.3 * k]], 4, T.BARK, [0.48, 0.38, 0.3]); turned(b, o, [[0.7 * k, 1 * k], [1.7 * k, 1.9 * k], [1.5 * k, 2.9 * k], [0, 3.7 * k]], 6, T.LEAF, [0.34, 0.52, 0.22]); for (let i = 0; i < 5; i++) { const a = i * 1.26 + o.h; block(b, o, 0.22, 0.22, (1.7 + i % 3 * 0.4) * k, (1.7 + i % 3 * 0.4) * k + 0.22, T.WHITE, [0.8, 0.14, 0.1], 4, 4, Math.cos(a) * 1.62 * k, Math.sin(a) * 1.62 * k); } },
+  apple(b, o) { orchard(b, o, [0.8, 0.14, 0.1]); },
+  cherry(b, o) { orchard(b, o, [0.55, 0.03, 0.1]); },
   bush(b, o) { const k = o.size; turned(b, o, [[0.7 * k, -0.3], [1 * k, 0.5 * k], [0, 1.3 * k]], 5, T.LEAF, [0.46, 0.5, 0.28]); },
 };
 export { chunkKey };

@@ -10,7 +10,7 @@ const strip = (from, to, step) => world.RUNS.flatMap(r => Array.from({ length: M
 
 test('the roads run at the real heights, and a car can climb all of it', () => {
   const up = name => { const t = world.TOWNS.find(q => q.name === name); return road[Math.min(N - 1, Math.round(t.s / STEP))].y * RISE; };
-  for (const [name, real] of [['AYDIN', 65], ['NAZİLLİ', 85], ['ÇARDAK', 860], ['DİNAR', 870], ['ISPARTA', 1035], ['EĞİRDİR', 925], ['BURDUR', 960], ['AĞLASUN', 1100]]) assert.ok(Math.abs(up(name) - real) < 70, `${name} at ${up(name).toFixed(0)} m`);
+  for (const [name, real] of [['AYDIN', 65], ['NAZİLLİ', 85], ['ÇARDAK', 860], ['DİNAR', 870], ['ISPARTA', 1035], ['EĞİRDİR', 925], ['BURDUR', 960], ['AĞLASUN', 1100], ['SANDIKLI', 1090], ['AFYONKARAHİSAR', 1020], ['ŞUHUT', 1130], ['SENİRKENT', 960], ['ULUBORLU', 1050]]) assert.ok(Math.abs(up(name) - real) < 70, `${name} at ${up(name).toFixed(0)} m`);
   assert.ok(LENGTH > 44000 && world.RUNS[1].to - world.RUNS[1].from > 10000);
   assert.ok(road.every(p => Math.abs(p.grade) < 0.12));
   assert.deepEqual(['İZMİR', 'AYDIN', 'DENİZLİ', 'ISPARTA'].filter(n => !world.townAt(Math.min(LENGTH - 1, world.TOWNS.find(t => t.name === n).s)).city), []);

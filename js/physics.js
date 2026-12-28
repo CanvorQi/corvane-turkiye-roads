@@ -4,14 +4,16 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const mix = (a, b, t) => a + (b - a) * t;
 const G = 9.81, AIR = 0.6;          // AIR: half the density of air
 const WHEEL = 0.31, TRACK = 0.75;   // tyre radius, half the track
-const TURN = 13;                    // sideways pull in m/s2 that full steering asks for at speed
+const TURN = 15;                    // sideways pull in m/s2 that full steering asks for at speed
 const TAU = Math.PI * 2;
+// The map is ten times smaller than the country, so its bends are far tighter than real ones: sideways the tyres hold more as speed rises
+const hold = v => 1 + 1.05 * clamp((v - 14) / 22, 0, 1);
 
 // Sideways force by slip angle: rises to 1 at about 10 degrees, then fades as the tyre slides
 export const tyre = slip => Math.sin(1.5 * Math.atan(slip * 10));
 
 // Furthest the front wheels turn, in radians: full lock when parking, a few degrees on the open road
-export const lock = (spec, v) => Math.min(0.56, spec.axle * 2 * TURN / (v * v + 1) + 0.008);
+export const lock = (spec, v) => Math.min(0.56, (spec.axle * 2 * TURN * hold(v) / (v * v + 1) + 0.008) * (spec.turn || 1));
 
 export function torque(spec, rpm) {
   const t = spec.torque;
@@ -89,7 +91,7 @@ export function step(c, dt, { throttle, steer, handbrake }, world) {
 
   // The faster the car, the harder the wheel is to wind on; letting it come back stays easy
   const easing = Math.sign(steer) !== Math.sign(c.steer) || Math.abs(steer) < Math.abs(c.steer);
-  const rate = easing ? 13.3 / (1 + v / 32) : 7 / (1 + (v / 17) ** 1.5);
+  const rate = easing ? 13.3 / (1 + v / 32) : 7 / (1 + (v / 26) ** 1.5);
   c.steer = toward(c.steer, steer, rate, rate);
   const drift = v > 4 ? Math.atan2(vl, v) : 0;
   c.delta = c.steer * lock(spec, v) + (vf > 0 ? clamp(drift, -0.3, 0.3) * 0.5 : 0);
@@ -121,19 +123,21 @@ export function step(c, dt, { throttle, steer, handbrake }, world) {
   // Across the car, with whatever grip is left
   const cd = Math.cos(c.delta), sd = Math.sin(c.delta), pace = Math.max(2, v), dir = vf < 0 ? -1 : 1;
   const left = (l, N) => Math.sqrt(Math.max(0.12, 1 - (l / (N || 1)) ** 2));
-  const sf = -F * left(lf, F) * tyre(Math.atan2(vl + c.yaw * a, pace) - c.delta * dir);
-  const sr = -R * 1.06 * left(lr, R) * tyre(Math.atan2(vl - c.yaw * b, pace));
+  const more = 1 + (hold(v) - 1) * Math.min(1, road.grip) ** 3, sf = -F * more * left(lf, F) * tyre(Math.atan2(vl + c.yaw * a, pace) - c.delta * dir);
+  const sr = -R * (1.06 + 0.16 * (hold(v) - 1)) * more * left(lr, R) * tyre(Math.atan2(vl - c.yaw * b, pace));
 
   const [gx, gz] = world.slope(c.x, c.z), hill = -m * G * (gx * sin - gz * cos), side = -m * G * (gx * cos + gz * sin);
   const resist = still ? 0 : Math.sign(vf) * (m * G * (0.012 + road.drag) + AIR * spec.cda * vf * vf);
-  let along = (lf * cd - sf * sd + lr + hill - resist) / m, across = (lf * sd + sf * cd + sr + side) / m;
+  // With the wheel held hard over at speed the car slows by itself until it fits the bend
+  const wide = vf < 0 ? 0 : clamp((Math.abs(c.steer) - 0.8) / 0.2, 0, 1) * clamp((v - 24) / 10, 0, 1) * m * 5;
+  let along = (lf * cd - sf * sd + lr + hill - resist - wide) / m, across = (lf * sd + sf * cd + sr + side) / m;
 
   // Standing still on a slope: the car holds itself until told to go
   if (v < 0.5 && !c.gas) { c.vx = c.vz = c.yaw = 0; along = across = 0; }
   c.vx += (sin * along + cos * across) * dt; c.vz += (-cos * along + sin * across) * dt;
   c.yaw += (((sf * cd + lf * sd) * a - sr * b) / inertia) * dt;
   // Stability control catches the tail early
-  if (Math.abs(drift) > 0.07 && !handbrake && vf > 0) c.yaw += (drift - Math.sign(drift) * 0.07) * Math.min(14, v * 0.6) * dt;
+  if (Math.abs(drift) > 0.06 && !handbrake && vf > 0) c.yaw += (drift - Math.sign(drift) * 0.06) * Math.min(34, v * 1.4) * dt;
   c.yaw *= 1 - 0.8 * dt;
 
   // At walking pace tyres simply roll where they point
@@ -157,7 +161,7 @@ export function step(c, dt, { throttle, steer, handbrake }, world) {
   const before = c.vy;
   [c.y, c.vy] = sprung(c.y, c.vy, heave(w), clamp((heave(w) - heave(was)) / dt, -12, 12), 0.09);
   [c.pitch, c.vp] = sprung(c.pitch, c.vp, nose(w) + c.ax * 0.0048 * spec.soft, clamp((nose(w) - nose(was)) / dt, -4, 4), 0.07);
-  [c.roll, c.vr] = sprung(c.roll, c.vr, lean(w) + c.ay * 0.0085 * spec.soft, clamp((lean(w) - lean(was)) / dt, -4, 4), 0.09);
+  [c.roll, c.vr] = sprung(c.roll, c.vr, lean(w) + c.ay / more * 0.0085 * spec.soft, clamp((lean(w) - lean(was)) / dt, -4, 4), 0.09);
   c.shock = Math.max(c.shock * (1 - 6 * dt), Math.min(1, Math.abs(c.vy - before) / dt / 60));
   c.wheels = w;
 }

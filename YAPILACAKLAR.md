@@ -1,6 +1,6 @@
 # Corvane: Türkiye Roads - Yapılacaklar
 
-Son güncelleme: 28 Aralık 2026, sürüm 0.6
+Son güncelleme: 28 Aralık 2026, sürüm 0.8
 
 ## Değişmeyen kararlar
 
@@ -19,6 +19,7 @@ Son güncelleme: 28 Aralık 2026, sürüm 0.6
 - [x] İki araba: Fiora Lodos 1.4 (manuel), Marsten Regent 200 (otomatik)
 - [x] Dış, sürücü ve kaput kamerası; net ve retro görüntü
 - [x] Direksiyon hafifletildi ("çok ağır, dönemiyorum" geri bildirimi)
+- [x] Yüksek hızda virajlar: daha çok yan tutuş, daha çabuk direksiyon ("hız yapınca dönüşleri alamıyorum" geri bildirimi)
 - [ ] Yeni direksiyonu oynayarak onayla
 - [ ] Sesi dinleyerek kontrol et
 - [ ] Gamepad ile dene
@@ -59,6 +60,7 @@ Son güncelleme: 28 Aralık 2026, sürüm 0.6
 - [x] Garajda araba ve renk seçimi, motor, vites ve çekiş bilgisi
 - [x] Aynı arabalar trafikte de geziyor
 - [x] Marka adları için hızlı web araması (yayından önce TÜRKPATENT ve EUIPO kayıtlarından da bakılmalı)
+- [x] Her arabaya özel ayar: tork, vites oranı, lastik, süspansiyon, direksiyon
 - [ ] On arabanın sürüşünü ve sesini oynayarak onayla
 
 ## 5. Hava, zaman, radyo (yapıldı)
@@ -77,15 +79,21 @@ Son güncelleme: 28 Aralık 2026, sürüm 0.6
 
 - [x] Halka 3: Keçiborlu → Burdur → Çeltikçi → Ağlasun → Isparta, ayrıca Isparta → Eğirdir
 - [x] Kavşaklarda yön tabelaları ve ok levhaları
-- [x] Varış seçimi, haritada yol, dönüş uyarısı
+- [x] Başlangıç yola çıkmadan önce haritadan seçiliyor; varış seçimi ve dönüş uyarısı kaldırıldı
 - [x] Trafik kavşaklarda sağa dönüyor
 - [ ] Trafik kavşaklarda sola da dönsün
+- [x] Harita aracı istenen sayıda yol ve kavşağı kaldırıyor
+- [x] Afyon halkası: Dinar → Sandıklı → Afyonkarahisar → Şuhut → Senirkent → Uluborlu → Keçiborlu öncesi
+- [x] Sandıklı → Şuhut ilçe yolu
+- [x] Karahisar Kalesi, Sandıklı kaplıcası, mermer ocağı, haşhaş tarlaları, kiraz bahçeleri
+- [ ] Afyon halkasını oynayarak onayla
 - [ ] Halka 1: Kuşadası, Söke, Ortaklar
 - [ ] Halka 2: Çine, Muğla, Tavas
 - [ ] Kavşakları ve Burdur yolunu oynayarak onayla
 
 ## Sonrası
 
+- [ ] Rota görevleri (`js/route.js` bunun için duruyor, şimdilik yalnız testler kullanıyor)
 - [ ] İzmir - Denizli otoyolu, ikinci güzergâh seçeneği olarak
 
 ## Yayınlamadan önce

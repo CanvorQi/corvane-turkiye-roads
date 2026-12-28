@@ -122,6 +122,20 @@ export const CARS = {
 };
 export const GARAGE = Object.keys(CARS);
 
+// What the owner can set, for each car on its own: whole steps between least and most, 0 as it left the factory
+export const TUNING = [
+  { key: 'torque', label: 'TORK', least: -3, most: 6, show: n => (n > 0 ? '+' : '') + n * 10 + '%' },
+  { key: 'final', label: 'VİTES ORANI', least: -3, most: 3, show: n => (n ? (n > 0 ? 'KISA ' : 'UZUN ') + Math.abs(n) : 'FABRİKA') },
+  { key: 'grip', label: 'LASTİK', least: -2, most: 3, show: n => (n ? (n > 0 ? 'TUTUCU ' : 'SERT ') + Math.abs(n) : 'FABRİKA') },
+  { key: 'springs', label: 'SÜSPANSİYON', least: -3, most: 3, show: n => (n ? (n > 0 ? 'SERT ' : 'YUMUŞAK ') + Math.abs(n) : 'FABRİKA') },
+  { key: 'wheel', label: 'DİREKSİYON', least: -3, most: 3, show: n => (n ? (n > 0 ? 'ÇEVİK ' : 'SAKİN ') + Math.abs(n) : 'FABRİKA') },
+];
+export const setting = (set, t) => Math.max(t.least, Math.min(t.most, Math.round(set?.[t.key]) || 0));
+export function tuned(id, set) {
+  const spec = CARS[id], [pull, final, grip, springs, wheel] = TUNING.map(t => setting(set, t));
+  return { ...spec, torque: spec.torque.map(([n, t]) => [n, t * (1 + pull * 0.1)]), final: spec.final * (1 + final * 0.06), mu: spec.mu * (1 + grip * 0.05), soft: spec.soft * (1 - springs * 0.12), turn: 1 + wheel * 0.1 };
+}
+
 export const PAINT_NAMES = ['BEYAZ', 'GRİ', 'SİYAH', 'KIRMIZI', 'LACİVERT', 'PETROL', 'BEJ'];
 export const PAINT = [
   [0.88, 0.89, 0.9], [0.45, 0.48, 0.52], [0.13, 0.14, 0.17], [0.62, 0.1, 0.1], [0.14, 0.27, 0.5], [0.1, 0.42, 0.42], [0.72, 0.62, 0.42],

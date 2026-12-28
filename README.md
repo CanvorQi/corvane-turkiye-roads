@@ -1,10 +1,10 @@
 # Corvane: Türkiye Roads
 
-**Sürüm 0.6**, Bihune Games
+**Sürüm 0.8**, Bihune Games
 
-Türkiye yollarında sakin bir uzun yol oyunu. Polis, görev, süre, para ve hasar yok. Ana yol eski devlet yoluyla İzmir → Isparta → Eğirdir: Selçuk, Aydın, Nazilli, Denizli, Çardak, Dinar, Keçiborlu (oyunda 44,6 km). Keçiborlu'dan sonra Burdur yolu ayrılır; Burdur, Çeltikçi ve Ağlasun üzerinden Isparta'ya bağlanır (oyunda 10,7 km). Açılışta 13 yerden başlangıcı ve varışı, saati ve havayı seçersin.
+Türkiye yollarında sakin bir uzun yol oyunu. Polis, görev, süre, para ve hasar yok. Ana yol eski devlet yoluyla İzmir → Isparta → Eğirdir: Selçuk, Aydın, Nazilli, Denizli, Çardak, Dinar, Keçiborlu (oyunda 44,6 km). Keçiborlu'dan sonra Burdur yolu ayrılır; Burdur, Çeltikçi ve Ağlasun üzerinden Isparta'ya bağlanır (oyunda 10,7 km). Dinar'dan sonra Afyon halkası başlar: Sandıklı, Afyonkarahisar, Şuhut, Senirkent ve Uluborlu üzerinden Keçiborlu'dan önce anayola döner (oyunda 22,1 km). Sandıklı ile Şuhut'u dar bir ilçe yolu bağlar (oyunda 2,8 km). Açılışta saati ve havayı seçersin; YOLA ÇIK haritayı açar, 18 yerden nereden başlayacağını orada işaretlersin (oklar ya da tıklama, sonra Enter ya da YOLA ÇIK). Varış yoktur, istediğin yöne sürersin.
 
-Kavşaklardan önce hangi yolun nereye gittiğini yazan yön tabelası, dönüşte ok levhası vardır. Seçtiğin varışa giden yol haritada açık renkle çizilir, dönülecek kavşak sol üstte yazar. Başka yola sapmak serbesttir; yol yeniden hesaplanır.
+Kavşaklardan önce hangi yolun nereye gittiğini yazan yön tabelası, dönüşte ok levhası vardır.
 
 Kütüphane ve derleme adımı yok. Çizim WebGL2 ile yapılır; dokular, modeller ve sesler kodla üretilir.
 
@@ -61,13 +61,17 @@ Hepsi baştan açık. Vites kutusu modele bağlıdır.
 | Falkenau Silvan 2.0 | Steyşın | Dizel | 7 otomatik | Dört |
 | Marsten Regent 200 | Üst sınıf sedan | Benzin | 7 otomatik | Arka |
 
+Garajdaki ve mola menüsündeki ARAÇ AYARI her araba için ayrı saklanır: tork (-30% ile +60%), vites oranı, lastik, süspansiyon ve direksiyon. FABRİKA AYARI hepsini geri alır.
+
+Harita küçültüldüğü için virajlar gerçektekinden dardır; bu yüzden lastikler hız arttıkça yanlara gerçekte olduğundan fazla tutunur, direksiyon sonuna kadar çevriliyken araba kendiliğinden biraz yavaşlar.
+
 ## Çalıştırma
 
 `play.bat` dosyasını aç ya da bu klasörde `npx serve` çalıştır. `index.html` doğrudan açılırsa oyun başlamaz.
 
 ## Yapı
 
-- `js/mapdata.js`: gerçek yol ve yükseklik verisi. `node tools/build-map.mjs <çalışma klasörü>` üretir (yaklaşık 350 MB yükseklik verisi indirir, sonra yeniden kullanır), elle düzenlenmez. Yatay ölçek 1:10, dikey 1:3.
+- `js/mapdata.js`: gerçek yol ve yükseklik verisi. `node tools/build-map.mjs <çalışma klasörü>` üretir (yaklaşık 350 MB yükseklik verisi indirir, sonra yeniden kullanır), elle düzenlenmez. Anayoldan ya da başka bir yoldan ayrılan yollar aracın `BRANCHES` listesindedir. Yatay ölçek 1:10, dikey 1:3.
 - `js/world.js`: yol kesiti, arazi, zemin, yol kenarı, çarpışmalar.
 - `js/route.js`: iki yer arasındaki en kısa yol ve sıradaki dönüş.
 - `js/physics.js`: SI birimleriyle araç fiziği. `js/cars.js`: araçlar; vites kutusu modele bağlıdır.

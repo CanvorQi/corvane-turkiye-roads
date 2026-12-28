@@ -1,4 +1,4 @@
-import { CARS, GARAGE, PAINT, PAINT_NAMES } from './cars.js';
+import { CARS, GARAGE, PAINT, PAINT_NAMES, TUNING, setting, tuned as tunedCar } from './cars.js';
 import { makeCar, place, shift, step } from './physics.js';
 import * as world from './world.js';
 import { SPAN, landChunk, pieces, roadPiece, sideRoad } from './scenery.js';
@@ -16,13 +16,12 @@ import { PIXELS, loadSettings, settingsItems } from './settings.js';
 import { HEADS, LAMPS } from './signs.js';
 import { LEVELS, Traffic, asSeen, phase } from './traffic.js';
 import { vehicle } from './fleet.js';
-import { nextTurn, wayTo } from './route.js';
 
-export const VERSION = '0.6';
+export const VERSION = '0.8';
 const { CHUNK, JUNCTIONS, SIDES, STEP, TOWNS, road } = world;
-// Where a drive can begin and end
-const STARTS = ['İZMİR', 'SELÇUK', 'AYDIN', 'NAZİLLİ', 'DENİZLİ', 'ÇARDAK', 'DİNAR', 'KEÇİBORLU', 'ISPARTA', 'EĞİRDİR', 'BURDUR', 'ÇELTİKÇİ', 'AĞLASUN'];
-const townOf = name => TOWNS.find(t => t.name === name);
+// Where a drive can begin
+const STARTS = ['İZMİR', 'SELÇUK', 'AYDIN', 'NAZİLLİ', 'DENİZLİ', 'ÇARDAK', 'DİNAR', 'KEÇİBORLU', 'ISPARTA', 'EĞİRDİR', 'BURDUR', 'ÇELTİKÇİ', 'AĞLASUN', 'SANDIKLI', 'AFYONKARAHİSAR', 'ŞUHUT', 'SENİRKENT', 'ULUBORLU'];
+const townOf = name => TOWNS.find(t => t.name === name), townSpot = name => world.PLACES.find(p => p.name === name);
 const FOV = 0.95, HEAD = -0.12, CHASE = 0, COCKPIT = 1, HOOD = 2;
 const SAVE = 'corvane-turkiye';
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -43,7 +42,7 @@ const land = { ...world, surface(x, z) { const s = world.surface(x, z); return {
 function load() {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(SAVE)) || {}; } catch { /* private mode or damaged save */ }
-  return { car: CARS[s.car] ? s.car : 'lodos', paint: PAINT[s.paint] ? s.paint : 0, from: STARTS.includes(s.from) ? s.from : STARTS[0], to: STARTS.includes(s.to) && s.to !== s.from ? s.to : s.from === 'ISPARTA' ? STARTS[0] : 'ISPARTA', hour: HOURS[s.hour] ? s.hour : 2, weather: WEATHERS[s.weather] ? s.weather : 0, station: STATIONS[s.station] ? s.station : 1 };
+  return { tune: s.tune && typeof s.tune === 'object' ? s.tune : {}, car: CARS[s.car] ? s.car : 'lodos', paint: PAINT[s.paint] ? s.paint : 0, from: STARTS.includes(s.from) ? s.from : STARTS[0], hour: HOURS[s.hour] ? s.hour : 2, weather: WEATHERS[s.weather] ? s.weather : 0, station: STATIONS[s.station] ? s.station : 1 };
 }
 function store() { try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch { /* not kept */ } }
 
@@ -67,16 +66,13 @@ function title(pick = 0) {
   onRoad = false; // whether the menus were opened from a drive
   today();
   fit();
-  const pick2 = (key, other, d) => { do save[key] = STARTS[(STARTS.indexOf(save[key]) + d + STARTS.length) % STARTS.length]; while (save[key] === save[other]); store(); fit(); };
   show('title', [
-    { label: 'YOLA ÇIK', act: start },
-    { label: 'BAŞLANGIÇ', value: () => save.from, adj: d => pick2('from', 'to', d) },
-    { label: 'VARIŞ', value: () => save.to, adj: d => pick2('to', 'from', d) },
+    { label: 'YOLA ÇIK', act: () => pickStart(() => title()) },
     { label: 'SAAT', value: () => showHour(HOURS[save.hour]), adj: d => { save.hour = (save.hour + d + HOURS.length) % HOURS.length; store(); today(); } },
     { label: 'HAVA', value: () => WEATHERS[save.weather], adj: d => { save.weather = (save.weather + d + WEATHERS.length) % WEATHERS.length; store(); today(); } },
     { label: 'GARAJ', act: garage },
-    { label: 'HARİTA', act: () => openMap(() => title(6)) },
-    { label: 'AYARLAR', act: () => openSettings(() => title(7)) },
+    { label: 'HARİTA', act: () => openMap(() => title(4)) },
+    { label: 'AYARLAR', act: () => openSettings(() => title(5)) },
   ], null, pick);
 }
 function openSettings(back) {
@@ -94,40 +90,48 @@ function garage() {
   show('garage', [
     { label: 'ARABA', value: () => `${GARAGE.indexOf(save.car) + 1}/${GARAGE.length}`, adj: flip },
     { label: 'RENK', value: () => PAINT_NAMES[save.paint], adj: d => { save.paint = (save.paint + d + PAINT.length) % PAINT.length; store(); } },
-    { label: 'YOLA ÇIK', act: start },
-    { label: 'GERİ', act: () => title(5) },
+    { label: 'ARAÇ AYARI', act: () => workshop(garage) },
+    { label: 'YOLA ÇIK', act: () => pickStart(garage) },
+    { label: 'GERİ', act: () => title(3) },
+  ]);
+}
+// Settings that belong to this car alone; they work at once, also in the middle of a drive
+function workshop(back) {
+  const apply = () => { store(); car.spec = tunedCar(save.car, save.tune[save.car]); };
+  show('workshop', [
+    ...TUNING.map(t => ({ label: t.label, value: () => t.show(setting(save.tune[save.car], t)), adj: d => { const set = save.tune[save.car] ||= {}; set[t.key] = Math.max(t.least, Math.min(t.most, setting(set, t) + d)); apply(); } })),
+    { label: 'FABRİKA AYARI', act: () => { delete save.tune[save.car]; apply(); } },
+    { label: 'GERİ', act: back },
   ]);
 }
 let leaveMap = null;
 function openMap(back) { leaveMap = back; hud.zoom = 0; hud.pan = [0, 0]; audio.beep([587], 0.05); show('map'); }
+// The same map before a drive, to choose where it begins
+function pickStart(back) { openMap(back); state = 'pick'; }
+function choosePlace(name) { if (name === save.from) return; save.from = name; store(); fit(); hud.pan = [0, 0]; audio.beep([520], 0.05); }
+// The next place in the direction of an arrow: near, and not too far to the side
+function stepPlace(dx, dz) {
+  const p = townSpot(save.from), far = q => { const x = q.x - p.x, z = q.z - p.z, on = x * dx + z * dz; return on > 0 ? on + 2 * Math.abs(x * dz - z * dx) : Infinity; };
+  const best = STARTS.map(townSpot).sort((a, b) => far(a) - far(b))[0];
+  if (far(best) < Infinity) choosePlace(best.name);
+}
 function closeMap() { audio.beep([440], 0.05); leaveMap(); }
 
 function fit() {
-  car = makeCar(CARS[save.car]);
-  const run = world.runOf(townOf(save.from).s), s = clamp(townOf(save.from).s + 24, run.from + 70, run.to - 60);
-  plan(s);
-  whole = way.long; dir = Math.sign(way.legs[0].to - s) || 1;
+  car = makeCar(tunedCar(save.car, save.tune[save.car]));
+  const from = townOf(save.from).s, run = world.runOf(from), fork = world.FORKS.find(l => Math.abs(l.s - from - 24) < 120), s = clamp(fork ? fork.s + 140 : from + 24, run.from + 70, run.to - 60); // not right at a turn
+  dir = s > run.to - 300 ? -1 : 1;
   const p = world.point(s, world.lane(s, dir));
   place(car, world, p.x, p.z, world.heading(s, dir));
   at = world.project(car.x, car.z);
   traffic.clear();
   cam.swing = 0; cam.dist = null; cam.follow = car.h;
 }
-// The way still to go, found anew as the car moves on, wherever the driver has turned off
-let way = null, whole = 1, planned = 0, told = null, there = false;
-function plan(s) { way = wayTo(s, townOf(save.to).s); planned = 0; }
-function guide(dt) {
-  if ((planned += dt) > 0.4) plan(at.s);
-  const turn = nextTurn(way);
-  if (turn && turn.d < 420 && told !== turn.fork) { told = turn.fork; say('KAVŞAKTA ' + (turn.turn > 0 ? 'SAĞA: ' : 'SOLA: ') + save.to); }
-  if (!turn || turn.d > 700) told = null;
-  if (!there && world.townAt(at.s)?.name === save.to && way.long < 160) { there = true; say('VARIŞ: ' + save.to + '. HOŞ GELDİN'); }
-}
 function start() {
   input.manual = car.spec.box === 'manual';
   document.body.classList.toggle('manual', input.manual);
   notices = []; place0 = null; arrival = null; onRoad = true;
-  signal = 0; hazard = false; high = false; running = true; told = null; there = false;
+  signal = 0; hazard = false; high = false; running = true;
   today();
   traffic.clear(); traffic.populate(at.s, true);
   show('drive');
@@ -139,7 +143,8 @@ function pauseMenu(pick = 0) {
     { label: 'DEVAM', act: () => show('drive') },
     { label: 'HARİTA', act: () => openMap(() => pauseMenu(1)) },
     { label: 'RADYO', value: () => STATIONS[save.station].short, adj: tuneTo },
-    { label: 'AYARLAR', act: () => openSettings(() => pauseMenu(3)) },
+    { label: 'ARAÇ AYARI', act: () => workshop(() => pauseMenu(3)) },
+    { label: 'AYARLAR', act: () => openSettings(() => pauseMenu(4)) },
     { label: 'YOLA DÖN', act: () => { recover(); show('drive'); } },
     { label: 'ANA EKRAN', act: () => title() },
   ], { title: 'MOLA', color: YELLOW, at: 0.48, lines: input.touch ? ['HARİTA İÇİN RADARA DOKUN.'] : ['W A S D: SÜR  BOŞLUK: EL FRENİ  E / Q: VİTES  I: KONTAK', 'Z / X: SİNYAL  F: DÖRTLÜ  H: KORNA  K: SELEKTÖR', 'L: FARLAR  J: UZUN FAR  N: SİLECEK  T: RADYO', 'M: HARİTA  C: KAMERA  V: ARKAYA BAK  R: YOLA DÖN'] }, pick);
@@ -205,6 +210,14 @@ function wake() {
 function press(code) {
   if (wake()) return;
   if (code === 'KeyB') { audio.mute(); return; }
+  if (state === 'pick') {
+    const d = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] }[code];
+    if (d) stepPlace(...d);
+    if (code === 'KeyZ') hud.mapKey(code);
+    if (code === 'Enter' || code === 'Space') { audio.beep([660]); start(); }
+    if (['Escape', 'KeyP', 'KeyM'].includes(code)) closeMap();
+    return;
+  }
   if (state === 'map') {
     if (hud.mapKey(code)) return;
     if (['KeyM', 'Escape', 'KeyP', 'Enter', 'Space'].includes(code)) closeMap();
@@ -240,6 +253,14 @@ const input = new Input({ key: press, gesture: () => audio.unlock() });
 overlay.addEventListener('click', e => {
   if (wake()) return;
   const box = overlay.getBoundingClientRect(), x = (e.clientX - box.left) / box.width * overlay.width, y = (e.clientY - box.top) / box.height * overlay.height;
+  if (state === 'pick') {
+    const near = hud.spots.map(q => [Math.hypot(q[1] - x, q[2] - y), q[0]]).sort((a, b) => a[0] - b[0])[0];
+    if (x > overlay.width - 56 && y < 24) closeMap();
+    else if (y > overlay.height - 29) { if (x > overlay.width - 90) { audio.beep([660]); start(); } }
+    else if (near?.[0] < 20) choosePlace(near[1]);
+    else hud.mapKey('KeyZ');
+    return;
+  }
   if (state === 'map') { if (input.touch && !(x > overlay.width - 56 && y < 24)) hud.mapKey('KeyZ'); else closeMap(); return; }
   if (state === 'drive') { const b = hud.radarBox; if (b && x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1) openMap(() => show('drive')); return; }
   const hit = hud.hits.findIndex(q => x >= q.x0 && x < q.x1 && y >= q.y0 && y < q.y1);
@@ -256,7 +277,7 @@ function moveCamera(dt) {
   const c = car, { spec } = c;
   if (inMenu()) {
     const a = c.h + Math.PI + 0.75 + Math.sin(clock * 0.16) * 0.5, d = 6.6, x = c.x + Math.sin(a) * d * -1, z = c.z + Math.cos(a) * d;
-    Object.assign(cam, { x, z, y: Math.max(world.ground(x, z) + 0.7, c.y + 1.5), h: a - (state === 'garage' ? 0.1 : 0.3), pitch: -0.12 });
+    Object.assign(cam, { x, z, y: Math.max(world.ground(x, z) + 0.7, c.y + 1.5), h: a - (state === 'garage' || state === 'workshop' ? 0.1 : 0.3), pitch: -0.12 });
     return;
   }
   const behind = input.held('KeyV') || (c.gear < 0 && c.forward < -1);
@@ -360,6 +381,14 @@ function falling(b, eye) {
 function others(eye, look, seen) {
   const fxs = [], dark = dusk(), side = [Math.cos(eye.h), Math.sin(eye.h)];
   if (sky.night > 0.3) for (const [x, y, z, own] of lampList) if (own) quad(fxs, [[x - side[0] * 0.2, y - 0.07, z - side[1] * 0.2], [x + side[0] * 0.2, y - 0.07, z + side[1] * 0.2], [x + side[0] * 0.2, y + 0.07, z + side[1] * 0.2], [x - side[0] * 0.2, y + 0.07, z - side[1] * 0.2]], T.GLOW, [1, 0.86, 0.58]);
+  // Steam over the hot springs
+  for (const o of world.SPRINGS) {
+    if (Math.hypot(o.x - eye.x, o.z - eye.z) > Math.min(look.near, sky.far) || !seen(o, 20)) continue;
+    for (let i = 0; i < 12; i++) {
+      const u = (clock * 0.09 + i / 12) % 1, w = 0.7 + u * 2.4, across = ((i * 5) % 12 - 5.5) * 1.5, x = o.x + Math.cos(o.h) * across - Math.sin(o.h) * 5 + u * 3, z = o.z + Math.sin(o.h) * across + Math.cos(o.h) * 5, y = o.y + 0.9 + u * 9;
+      quad(fxs, [[x - side[0] * w, y - w * 0.6, z - side[1] * w], [x + side[0] * w, y - w * 0.6, z + side[1] * w], [x + side[0] * w, y + w * 0.6, z + side[1] * w], [x - side[0] * w, y + w * 0.6, z - side[1] * w]], T.WHITE, sky.light.map(v => Math.min(1, v * 0.9 + 0.06)), 1, 1, 0.3 * Math.min(1, u * 6) * (1 - u));
+    }
+  }
   for (const o of traffic.all()) {
     const d = Math.hypot(o.x - eye.x, o.z - eye.z);
     if (d > Math.min(look.near * 1.25, sky.far) || !seen(o, 9)) continue;
@@ -490,7 +519,6 @@ function arrive(dt) {
   if (!t) place0 = null;
   if (arrival && (arrival.t -= dt) <= 0) arrival = null;
 }
-const ahead = () => { const t = nextTurn(way); return t && t.d < 420 ? { ...t, name: world.goals(...(world.runOf(way.legs[1].from).id ? [t.fork.end, t.fork.out] : [t.fork.s, Math.sign(way.legs[1].to - way.legs[1].from) || 1]))[0]?.name || save.to } : null; };
 // How strongly another car sweeps past, for the sound of it
 function rush() {
   let k = 0;
@@ -505,14 +533,14 @@ function frame(now) {
   const dt = clamp((now - last) / 1000 || 0.016, 0.001, 0.05);
   last = now; clock += dt;
   input.poll();
-  if (state === 'drive') { advance(dt, input.drive()); arrive(dt); guide(dt); }
+  if (state === 'drive') { advance(dt, input.drive()); arrive(dt); }
   notices = notices.filter(n => (n.t -= dt) > 0);
   render(dt, 5);
 }
 function render(dt, budget) {
   sky = weather.look(hour, PIXELS[settings.pixels].far);
   if (state !== 'drive') weather.wind += dt;
-  if (state !== 'gate' && state !== 'intro' && state !== 'map') {
+  if (state !== 'gate' && state !== 'intro' && state !== 'map' && state !== 'pick') {
     moveCamera(dt);
     stream(budget);
     const fov = (view.height > view.width ? FOV * 1.25 : FOV) * (cam.view === COCKPIT && !inMenu() ? 1.1 : 1);
@@ -523,10 +551,10 @@ function render(dt, budget) {
   if (state === 'gate') { hud.shade(1); hud.text('BIHUNE GAMES', overlay.width / 2, overlay.height * 0.42, '#f6efdc', 2, 0.5); if (clock % 1 < 0.6) hud.text(input.touch ? 'DOKUN' : 'BİR TUŞA BAS', overlay.width / 2, overlay.height * 0.56, YELLOW, 1, 0.5); }
   else if (state === 'intro') { if (intro.draw(hud, dt)) title(); }
   else if (state === 'title') hud.title(items, selected, input.touch, VERSION);
-  else if (state === 'garage') hud.garage(car.spec, items, selected);
-  else if (state === 'map') hud.fullMap(car, at, input.touch, { name: save.to, way, whole });
+  else if (state === 'garage' || state === 'workshop') hud.garage(car.spec, items, selected);
+  else if (state === 'map' || state === 'pick') hud.fullMap(car, input.touch, state === 'pick' ? { name: save.from, starts: STARTS } : null);
   else if (panel) hud.panel(panel, items, selected);
-  else hud.drive({ car, at, dir, cars: traffic.all(), notices, arrival, clock, inside: cam.view === COCKPIT, when: showHour(hour) + '  ' + weather.temperature(hour, car.y) + ' C', blink: blinks(), beams: beams(), running, turn: ahead() });
+  else hud.drive({ car, at, dir, cars: traffic.all(), notices, arrival, clock, inside: cam.view === COCKPIT, when: showHour(hour) + '  ' + weather.temperature(hour, car.y) + ' C', blink: blinks(), beams: beams(), running });
   audio.update(state === 'drive' ? car : null, inMenu() ? 'menu' : null, state === 'drive' ? rush() : 0, { station: onRoad ? STATIONS[save.station].id : null, rain: onRoad ? weather.rain * (1 - weather.snowAt(car.y)) : 0, inside: cam.view === COCKPIT, running, horn: state === 'drive' && (input.held('KeyH') || input.pressed('horn')) });
 }
 
@@ -537,7 +565,7 @@ try {
   applySettings();
   addEventListener('resize', resize);
   requestAnimationFrame(frame);
-  if (location.hash.startsWith('#debug')) window.game = { get car() { return car; }, get at() { return at; }, get way() { return way; }, get state() { return state; }, cam, near, far, roads, sides, world, press, advance, render, place, hud, traffic, settings, applySettings, title, start, save, weather, set hour(v) { hour = v; }, get hour() { return hour; }, get gear() { return { signal, hazard, high, running, beams: beams(), wipe }; }, get items() { return items.map(i => i.label); } };
+  if (location.hash.startsWith('#debug')) window.game = { get car() { return car; }, get at() { return at; }, get state() { return state; }, cam, near, far, roads, sides, world, press, advance, render, place, hud, traffic, settings, applySettings, title, start, save, weather, set hour(v) { hour = v; }, get hour() { return hour; }, get gear() { return { signal, hazard, high, running, beams: beams(), wipe }; }, get items() { return items.map(i => i.label); } };
 } catch (e) {
   console.error(e);
   document.getElementById('error').hidden = false;

@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { drive } from './driver.mjs';
+
+test('lodos drives the Afyon road out without touching anything', () => {
+  const { t, off, hits } = drive('lodos', 1, 2);
+  assert.ok(t > 700 && t < 1700, `took ${t.toFixed(0)} s`);
+  assert.equal(hits, 0);
+  assert.ok(off < 1.7, `strayed ${off.toFixed(2)} m from the lane`);
+});

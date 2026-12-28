@@ -72,8 +72,7 @@ export class Hud {
   // ---------- Map ----------
 
   // Shaded land with the roads on it, w x h pixels around (cx, cz) at s metres per pixel
-  // legs: the way to be driven, drawn over the roads
-  plan(w, h, cx, cz, s, bold, legs = []) {
+  plan(w, h, cx, cz, s, bold) {
     const m = document.createElement('canvas');
     m.width = w; m.height = h;
     const c = m.getContext('2d'), img = c.createImageData(w, h), d = img.data, x0 = cx - w / 2 * s, z0 = cz - h / 2 * s, e = Math.max(s, 40);
@@ -97,54 +96,54 @@ export class Hud {
     if (s < 30) for (const q of SIDES) if (!q.street || s < 14) line(q.pts, bold, '#c8c2b0');
     const lines = RUNS.map(r => road.slice(r.first, r.last + 1));
     for (const l of lines) line(l, bold + 2, INK);
-    for (const l of lines) line(l, bold, legs.length ? '#c98f3a' : YELLOW);
-    for (const { from, to } of legs) line(road.slice(Math.floor(Math.min(from, to) / STEP), Math.ceil(Math.max(from, to) / STEP) + 1), bold + 1, '#ffe9a8');
+    for (const l of lines) line(l, bold, YELLOW);
     return m;
   }
 
   // Full-screen map of the route; the game waits behind it
-  // trip: { name, way, whole }: where to, what is left of the way and how long it was
-  fullMap(car, at, touch, trip) {
-    const { width: W, height: H } = this.canvas, c = this.ctx, top = 17, foot = 29, room = H - top - foot, fit = Math.max(LAND_BOX.w / W, LAND_BOX.h / room), s = [fit, fit / 3, fit / 9][this.zoom];
+  // pick: { name, starts } while the place to begin is chosen: which one is marked, and all there are
+  fullMap(car, touch, pick) {
+    const { width: W, height: H } = this.canvas, c = this.ctx, top = 17, foot = pick ? 29 : 0, room = H - top - foot, fit = Math.max(LAND_BOX.w / W, LAND_BOX.h / room), s = [fit, fit / 3, fit / 9][this.zoom];
     const hold = (v, a, len, view) => (view >= len ? a + len / 2 : Math.max(a + view / 2, Math.min(a + len - view / 2, v)));
     const cx = hold(car.x + this.pan[0], LAND_BOX.x, LAND_BOX.w, W * s), cz = hold(car.z + this.pan[1], LAND_BOX.z, LAND_BOX.h, room * s);
     this.pan = this.zoom ? [cx - car.x, cz - car.z] : [0, 0];
-    const key = [W, H, this.zoom, Math.round(cx / s), Math.round(cz / s), trip.name, Math.round(at.s / 250)].join();
-    if (this.fullKey !== key) { this.full = this.plan(W, room, cx, cz, s, this.zoom ? 3 : 2, trip.way.legs); this.fullKey = key; }
+    const key = [W, H, this.zoom, Math.round(cx / s), Math.round(cz / s), foot].join();
+    if (this.fullKey !== key) { this.full = this.plan(W, room, cx, cz, s, this.zoom ? 3 : 2); this.fullKey = key; }
     c.fillStyle = INK; c.fillRect(0, 0, W, H);
     c.drawImage(this.full, 0, top);
     const px = (x, z) => [Math.round(W / 2 + (x - cx) / s), Math.round(top + room / 2 + (z - cz) / s)];
 
     // Names: cities first, then districts, then villages, each only where it does not cover another
-    const taken = [], names = [...PLACES].sort((a, b) => b.size - a.size), extra = this.zoom > 1 ? SIDES.filter(q => q.name).map(q => ({ name: q.name, size: 0, x: q.pts.at(-1).x, z: q.pts.at(-1).z })) : [];
+    const rank = p => (pick?.name === p.name ? 9 : pick?.starts.includes(p.name) ? 5 : 0) + p.size;
+    this.spots = [];
+    const taken = [], labels = [], names = PLACES.filter((p, i) => p.size < 2 || PLACES.findIndex(q => q.name === p.name) === i).sort((a, b) => rank(b) - rank(a)), extra = this.zoom > 1 ? SIDES.filter(q => q.name).map(q => ({ name: q.name, size: 0, x: q.pts.at(-1).x, z: q.pts.at(-1).z })) : [];
     for (const p of [...names, ...extra]) {
       const [u, v] = px(p.x, p.z), half = p.name.length * 3 + 2;
       if (u < 0 || u > W || v < top + 4 || v > H - foot - 4) continue;
-      const r = p.size > 2 ? 2 : p.size > 1 ? 1 : 0;
-      c.fillStyle = '#000'; c.fillRect(u - r - 1, v - r - 1, r * 2 + 3, r * 2 + 3); c.fillStyle = p.size > 2 ? RED : WHITE; c.fillRect(u - r, v - r, r * 2 + 1, r * 2 + 1);
-      if (!this.zoom && p.size < 2) continue;
+      const start = p.size > 1 && pick?.starts.includes(p.name), mine = pick?.name === p.name, r = mine ? 4 : start ? 3 : p.size > 2 ? 2 : p.size > 1 ? 1 : 0;
+      if (start) this.spots.push([p.name, u, v]);
+      c.fillStyle = '#000'; c.fillRect(u - r - 1, v - r - 1, r * 2 + 3, r * 2 + 3); c.fillStyle = mine ? '#8ef0b0' : start || p.size > 2 ? RED : WHITE; c.fillRect(u - r, v - r, r * 2 + 1, r * 2 + 1);
+      if (!this.zoom && (p.size < 2 || pick && !start)) continue;
       const x = Math.max(half + 1, Math.min(W - half - 1, u)), y = [v - 13, v + 7, v - 23, v + 17].find(y => y > top + 3 && y < H - foot - 10 && !taken.some(q => Math.abs(q[0] - x) < q[2] + half && Math.abs(q[1] - y) < 11));
       if (y === undefined) continue;
       taken.push([x, y, half]);
-      this.text(p.name, x, y, p.name === trip.name ? '#8ef0b0' : p.size > 2 ? YELLOW : p.size ? WHITE : DIM, 1, 0.5, INK);
+      labels.push([p.name, x, y, mine ? '#8ef0b0' : p.size > 2 ? YELLOW : p.size ? WHITE : DIM, 1, 0.5, INK]);
     }
+    for (const q of labels) this.text(...q); // over all the marks
     // You are here
     const [u, v] = px(car.x, car.z), sin = Math.sin(car.h), cos = -Math.cos(car.h);
-    if (performance.now() % 900 < 650) for (const [col, g] of [['#000', 2], ['#fff', 0]]) {
+    if (!pick && performance.now() % 900 < 650) for (const [col, g] of [['#000', 2], ['#fff', 0]]) {
       c.fillStyle = col; c.beginPath();
       for (const [f, r] of [[7 + g, 0], [-5 - g, 5 + g], [-2, 0], [-5 - g, -5 - g]]) c.lineTo(u + sin * f - cos * r, v + cos * f + sin * r);
       c.fill();
     }
 
     c.fillStyle = INK; c.fillRect(0, 0, W, top); c.fillRect(0, H - foot, W, foot);
-    this.plate(4, 2, 48, 13); this.text('HARİTA', 28, 5, WHITE, 1, 0.5, null);
-    this.text(touch ? 'DOKUN: YAKINLAŞTIR' : W < 300 ? 'Z  M' : this.zoom ? 'OKLAR: GEZ  Z: YAKINLIK  M: KAPAT' : 'Z: YAKINLAŞTIR  M: KAPAT', W - (touch ? 58 : 6), 5, DIM, 1, 1);
-    if (touch) { this.plate(W - 52, 2, 48, 13); this.text('KAPAT', W - 28, 5, WHITE, 1, 0.5, null); }
-    // How far along the way
-    const bar = W - 24, left = trip.way.long, done = Math.max(0, Math.min(1, 1 - left / Math.max(1, trip.whole)));
-    c.fillStyle = '#34406a'; c.fillRect(12, H - 22, bar, 3); c.fillStyle = YELLOW; c.fillRect(12, H - 22, Math.round(bar * done), 3);
-    c.fillStyle = WHITE; c.fillRect(11 + Math.round(bar * done), H - 24, 3, 7);
-    this.text('VARIŞ: ' + trip.name, 12, H - 12); this.text(Math.round(left * SCALE / 1000) + ' KM KALDI', W - 12, H - 12, WHITE, 1, 1);
+    const title = pick ? 'NEREDEN BAŞLAYALIM?' : 'HARİTA', shut = touch || pick;
+    this.plate(4, 2, title.length * 6 + 12, 13); this.text(title, 10 + title.length * 3, 5, WHITE, 1, 0.5, null);
+    this.text(pick ? (W < 300 ? '' : touch ? 'BİR YERE DOKUN' : 'OKLAR: SEÇ  Z: YAKINLIK') : touch ? 'DOKUN: YAKINLAŞTIR' : W < 300 ? 'Z  M' : this.zoom ? 'OKLAR: GEZ  Z: YAKINLIK  M: KAPAT' : 'Z: YAKINLAŞTIR  M: KAPAT', W - (shut ? 58 : 6), 5, DIM, 1, 1);
+    if (shut) { this.plate(W - 52, 2, 48, 13); this.text(pick ? 'GERİ' : 'KAPAT', W - 28, 5, WHITE, 1, 0.5, null); }
+    if (pick) { this.text(pick.name, 12, H - 18, '#8ef0b0'); this.plate(W - 86, H - 22, 80, 15); this.text('YOLA ÇIK', W - 46, H - 18, WHITE, 1, 0.5, null); }
   }
   mapKey(code) {
     if (code === 'KeyZ') { this.zoom = (this.zoom + 1) % 3; if (!this.zoom) this.pan = [0, 0]; return true; }
@@ -181,20 +180,13 @@ export class Hud {
 
   // ---------- Driving ----------
 
-  drive({ car, at, dir, cars, notices, arrival, clock, inside, when, blink, beams, running, turn }) {
+  drive({ car, at, dir, cars, notices, arrival, clock, inside, when, blink, beams, running }) {
     const { width: W, height: H } = this.canvas, portrait = H > W, r = portrait ? 26 : 32, town = townAt(at.s);
     // Where we are and what comes next, in real kilometres
-    const next = STOPS[runOf(at.s).id].filter(p => (p.s - at.s) * dir > (p.s ? 60 : -1) && p.name !== town?.name).sort((a, b) => (a.s - b.s) * dir)[0], number = 'D' + numberAt(at.s);
-    this.plate(5, 5, 31, 13); this.text(number, 21, 8, WHITE, 1, 0.5, null);
-    if (next) { const s = `${next.name} ${Math.max(1, Math.round(Math.abs(next.s - at.s) * SCALE / 1000))} KM`; this.plate(39, 5, s.length * 6 + 9, 13, INK); this.text(s, 44, 8, WHITE, 1, 0, null); }
+    const next = STOPS[runOf(at.s).id].filter(p => (p.s - at.s) * dir > (p.s ? 60 : -1) && p.name !== town?.name).sort((a, b) => (a.s - b.s) * dir)[0], number = numberAt(at.s), wide = number.length * 6 + 7;
+    this.plate(5, 5, wide, 13); this.text(number, 5 + (wide + 1) / 2, 8, WHITE, 1, 0.5, null);
+    if (next) { const s = `${next.name} ${Math.max(1, Math.round(Math.abs(next.s - at.s) * SCALE / 1000))} KM`; this.plate(wide + 8, 5, s.length * 6 + 9, 13, INK); this.text(s, wide + 13, 8, WHITE, 1, 0, null); }
 
-    if (turn) { // the turn that the chosen way takes
-      const s = `${turn.name} ${turn.d < 40 ? '' : Math.round(turn.d / 10) * 10 + ' M'}`.trim(), w = s.length * 6 + 27, x = 5, y = 21, k = turn.turn;
-      this.plate(x, y, w, 15); this.text(s, x + 21, y + 4, WHITE, 1, 0, null);
-      const g = this.ctx, m = x + 10; g.fillStyle = clock % 0.8 < 0.55 || turn.d > 120 ? YELLOW : WHITE;
-      g.fillRect(m - k * 3 - (k < 0 ? 1 : 0), y + 6, 2, 6); g.fillRect(k > 0 ? m - 3 : m - 1, y + 5, 5, 2);
-      for (let i = 0; i < 4; i++) g.fillRect(m + k * (2 + i) - (k < 0 ? 0 : 0), y + 3 + i, 1, Math.max(1, 6 - i * 2));
-    }
     this.plate(W - when.length * 6 - 14, 5, when.length * 6 + 9, 13, INK); this.text(when, W - 9, 8, WHITE, 1, 1, null);
     [-1, 1].forEach((d, i) => { if (blink[i]) for (let k = 0; k < 7; k++) { this.ctx.fillStyle = '#4be06a'; this.ctx.fillRect(Math.round(W / 2) + d * (portrait ? 14 : 22) + d * k, 8 + k, 1, Math.max(1, 13 - k * 2)); } });
 

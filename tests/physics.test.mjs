@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CARS } from '../js/cars.js';
+import { CARS, TUNING, tuned } from '../js/cars.js';
 import { makeCar, place, shift, step } from '../js/physics.js';
 
 const DT = 1 / 120;
@@ -33,13 +33,13 @@ for (const [id, [low, high]] of Object.entries({ kervan: [12, 18], avrupa: [10.5
     assert.ok(far > 38 + old && far < 52 + old, `took ${far.toFixed(1)} m`);
     assert.ok(Math.abs(c2.x) < 0.5 && z !== 0);
   });
-  test(`${id}: full steering at 90 and 130 km/h neither spins nor exceeds real grip`, () => {
+  test(`${id}: full steering at 90 and 130 km/h turns hard without spinning`, () => {
     for (const kmh of [90, 130]) {
       const w = plane(), c = start(id, w);
       until(c, w, kmh, 1);
       let pull = 0, slip = 0;
       run(c, w, 4, (q, t) => { pull = Math.max(pull, Math.abs(q.ay)); slip = Math.max(slip, Math.abs(Math.atan2(q.vx * Math.cos(q.h) + q.vz * Math.sin(q.h), Math.max(1, q.forward)))); return { steer: t < 2 ? 1 : -1, throttle: 0.3 }; });
-      assert.ok(pull > 3 && pull < 9.6, `${kmh}: ${pull.toFixed(1)} m/s2`);
+      assert.ok(pull > 8 && pull < 20, `${kmh}: ${pull.toFixed(1)} m/s2`);
       assert.ok(slip < 0.2, `${kmh}: slid ${slip.toFixed(2)} rad`);
     }
   });
@@ -52,6 +52,34 @@ test('steering answers quickly but not at once', () => {
   assert.ok(c.steer < 0.6, `already at ${c.steer.toFixed(2)}`);
   run(c, w, 0.9, { steer: 1 });
   assert.ok(Math.abs(c.x) > 1.5, `only ${c.x.toFixed(1)} m across after a second`);
+});
+
+test('a fast car follows the bends of this small world, and sheds speed when asked for too much', () => {
+  const w = plane();
+  for (const id of ['kervan', 'lodos', 'regent']) {
+    const c = start(id, w);
+    c.vz = -110 / 3.6; c.gear = c.spec.ratios.length;
+    run(c, w, 0.6, { steer: 1, throttle: 0.6 });
+    const h = c.h, v = c.forward; run(c, w, 0.5, { steer: 1, throttle: 0.6 });
+    assert.ok(v / ((c.h - h) / 0.5) < 95, `${id}: radius ${(v / ((c.h - h) / 0.5)).toFixed(0)} m`);
+    c.h = 0; c.vx = 0; c.vz = -50; c.yaw = 0;
+    run(c, w, 2, { steer: 1, throttle: 1 });
+    assert.ok(Math.hypot(c.vx, c.vz) < 48);
+  }
+});
+
+test('every setting changes the car it belongs to, and nothing else', () => {
+  const before = JSON.stringify(CARS), w = plane(), quick = set => { const c = makeCar(tuned('lodos', set)); place(c, w, 0, 0, 0); return until(c, w, 100, 1); };
+  assert.ok(quick({ torque: 5 }) < quick({}) - 1 && quick({ torque: -3 }) > quick({}) + 1);
+  for (const t of TUNING) for (const n of [t.least, t.most]) {
+    const spec = tuned('regent', { [t.key]: n }), c = makeCar(spec);
+    assert.notDeepEqual(spec, tuned('regent')); assert.ok(t.show(n).length < 12);
+    place(c, w, 0, 0, 0); c.vz = -36;
+    run(c, w, 4, (q, s) => ({ steer: s < 2 ? 1 : -1, throttle: 0.4 }));
+    assert.ok([c.x, c.z, c.h, c.y].every(Number.isFinite) && Math.abs(Math.atan2(c.vx * Math.cos(c.h) + c.vz * Math.sin(c.h), c.forward)) < 0.25, t.key);
+  }
+  assert.deepEqual(tuned('regent', { torque: 99, final: 'x' }).torque, tuned('regent', { torque: 6 }).torque);
+  assert.equal(JSON.stringify(CARS), before);
 });
 
 test('a climb slows the car down, and in top gear it cannot hold its speed', () => {

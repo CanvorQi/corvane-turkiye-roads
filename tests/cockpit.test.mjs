@@ -10,7 +10,7 @@ test('the steering wheel turns in step with the front wheels', () => {
     const at = (steer, kmh) => Object.assign(makeCar(spec), { steer, forward: kmh / 3.6 }), deg = c => turned(c) * 180 / Math.PI;
     for (const kmh of [0, 30, 60, 90, 120]) for (const steer of [-1, 0.2, 1]) assert.ok(Math.abs(turned(at(steer, kmh)) / (steer * lock(spec, kmh / 3.6)) - 5) < 1e-9);
     assert.ok(deg(at(1, 0)) > 120, 'parking');
-    assert.ok(deg(at(1, 90)) < 25, 'open road');
+    assert.ok(deg(at(1, 90)) < 40, 'open road');
   }
 });
 
