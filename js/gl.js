@@ -147,7 +147,7 @@ export class Renderer {
     this.emptyVao = gl.createVertexArray();
 
     const tex = makeTextures();
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tiles = gl.createTexture());
     gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, TILE, TILE, tex.length / (TILE * TILE * 4), 0, gl.RGBA, gl.UNSIGNED_BYTE, tex);
     gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAX_LEVEL, 1); // deeper levels smear the lane lines
@@ -267,6 +267,16 @@ export class Renderer {
     gl.bufferData(gl.ARRAY_BUFFER, this.shifted(data, this.base), gl.DYNAMIC_DRAW);
     this.dynamic.from = this.base;
     this.draw(this.dynamic, IDENTITY, 0, data.length / STRIDE);
+  }
+
+  // The same with a picture of its own instead of the tiles, such as the map in the dash. pixels: rgba bytes, lowest row first, or null to keep the last
+  picture(data, pixels, w, h) {
+    const gl = this.gl, k = gl.TEXTURE_2D_ARRAY, made = !this.own;
+    gl.bindTexture(k, this.own ||= gl.createTexture());
+    if (made) { gl.texParameteri(k, gl.TEXTURE_MAX_LEVEL, 0); for (const f of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(k, f, gl.NEAREST); }
+    if (pixels) gl.texImage3D(k, 0, gl.RGBA8, w, h, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    this.drawDynamic(data);
+    gl.bindTexture(k, this.tiles);
   }
 }
 

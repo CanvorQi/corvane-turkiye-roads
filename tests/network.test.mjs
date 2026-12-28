@@ -26,7 +26,11 @@ test('the way finds the short cut between two branches', () => {
   assert.equal(wayTo(at('İZMİR'), at('AFYONKARAHİSAR')).legs[0].fork, FORKS[2]);
   assert.equal(nextTurn(wayTo(at('DİNAR'), at('AFYONKARAHİSAR'))).turn, -1);
   assert.equal(wayTo(at('ULUBORLU'), at('BURDUR')).legs.length, 3);
-  for (const a of TOWNS) for (const b of TOWNS) assert.ok(wayTo(a.s, b.s).long < 60000, a.name + ' ' + b.name);
+  assert.equal(wayTo(at('AFYONKARAHİSAR'), at('KONYA')).legs[0].fork, FORKS[6]);
+  assert.equal(wayTo(at('EĞİRDİR'), at('BEYŞEHİR')).legs[0].fork, FORKS[7]);
+  assert.equal(wayTo(at('KONYA'), at('KARAMAN')).legs[0].fork, FORKS[8]);
+  assert.equal(wayTo(at('BEYŞEHİR'), at('SEYDİŞEHİR')).legs[0].fork, FORKS[9]);
+  for (const a of TOWNS) for (const b of TOWNS) assert.ok(wayTo(a.s, b.s).long < 90000, a.name + ' ' + b.name);
 });
 
 test('a car can turn from any road into the other, both ways, over level ground', () => {
@@ -43,6 +47,52 @@ test('a car can turn from any road into the other, both ways, over level ground'
       const car = Object.assign(makeCar(CARS.regent), { x, z, h: Math.atan2(next[0], -next[1]), vx: 1 });
       world.collide(car);
       assert.ok(Math.hypot(car.x - x, car.z - z) < 1e-6, `something stands in the fork at ${l.s}`);
+    }
+  }
+});
+
+test('every corner between two roads is rounded, paved and level with both', () => {
+  assert.equal(world.FLARES.length, (FORKS.length + world.SIDES.length) * 2);
+  for (const { s, grid } of world.FLARES) for (let i = 1; i < grid.length; i++) for (let j = 1; j < grid[i].length; j++) {
+    const a = grid[i - 1][j - 1], b = grid[i][j], x = (a.x + b.x) / 2, z = (a.z + b.z) / 2, y = (a.y + b.y) / 2;
+    assert.equal(world.surface(x, z).name === 'soil', false, `soil in the corner at ${s}`);
+    assert.ok(Math.abs(world.ground(x, z) - y) < 0.3, `step of ${(world.ground(x, z) - y).toFixed(2)} m in the corner at ${s}`);
+    assert.ok(world.terrain(x, z) < y + 0.02, `land ${(world.terrain(x, z) - y).toFixed(2)} m over the corner at ${s}`);
+  }
+});
+
+test('no soil shows between a road and the one that joins it', () => {
+  for (const l of world.ENDS) for (let v = 0; v < 12; v += 0.25) for (let lat = -4.2; lat <= 4.2; lat += 0.4) {
+    const p = l.at(v, lat);
+    assert.notEqual(world.surface(p.x, p.z).name, 'soil', `soil ${v} m into the mouth at ${l.s}`);
+    assert.ok(world.terrain(p.x, p.z) < p.y + 0.02, `land over the mouth at ${l.s}`);
+  }
+});
+
+test('nothing is built in front of the Mevlana', () => {
+  const s = 110800, all = [], p = world.point(s, 0), i = Math.floor(p.x / world.CHUNK), j = Math.floor(p.z / world.CHUNK);
+  for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) all.push(...world.objects(i + a, j + b));
+  const dome = all.find(o => o.kind === 'mevlana');
+  assert.ok(Math.hypot(dome.x - p.x, dome.z - p.z) < 75, 'the Mevlana has left the avenue');
+  for (const o of all.filter(o => o.kind === 'flats' || o.kind === 'house')) for (const from of [s - 40, s, s + 40]) {
+    const e = world.point(from, 0), dx = dome.x - e.x, dz = dome.z - e.z, t = Math.max(0, Math.min(1, ((o.x - e.x) * dx + (o.z - e.z) * dz) / (dx * dx + dz * dz)));
+    assert.ok(Math.hypot(e.x + dx * t - o.x, e.z + dz * t - o.z) > Math.min(o.w, o.d) / 2, `${o.kind} hides the dome from ${from}`);
+  }
+  for (let d = 0; d < 400; d += 4) { const q = world.point(world.FORKS[8].end + d, 0); assert.ok(Math.hypot(q.x - dome.x, q.z - dome.z) > Math.hypot(dome.w, dome.d) / 2 + 5, 'the road to Karaman runs through the Mevlana'); }
+});
+
+test('no tree, pole or building of one road stands on another', () => {
+  const seen = new Set();
+  for (const r of world.RUNS) for (let s = r.from; s < r.to; s += 60) {
+    const p = world.point(s, 0), ci = Math.floor(p.x / world.CHUNK), cj = Math.floor(p.z / world.CHUNK);
+    for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) {
+      if (seen.has(i + ',' + j)) continue;
+      seen.add(i + ',' + j);
+      for (const o of world.objects(i, j)) {
+        if (!o.r && !o.w || ['sign', 'signal', 'canopy', 'pump', 'parked', 'totem', 'shop'].includes(o.kind)) continue;
+        const q = world.project(o.x, o.z);
+        assert.ok(!q || Math.abs(q.lat) > world.halfWidth(q.s), `${o.kind} on the road at ${q?.s.toFixed(0)}`);
+      }
     }
   }
 });

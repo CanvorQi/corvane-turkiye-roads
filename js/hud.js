@@ -6,6 +6,7 @@ export const YELLOW = '#f2c14e', WHITE = '#f6efdc', RED = '#e8443a', DIM = '#a8a
 // Colours of a Turkish road sign: blue enamel with a cream line; the ribbon is red, cream and turquoise
 const INK = '#0c1226', ENAMEL = '#1b4f9c', RIM = '#d9d2bd', NIGHT = 'rgba(12,18,38,.82)', EDGE = '#2f6f86', FLAG = ['#d8342c', '#f6efdc', '#1f8f9c'];
 const RADAR = 11;                           // metres to a pixel on the radar
+export const NAV = { w: 128, h: 64, scale: 7 }; // the screen in the dash: its pixels, and metres to one of them
 
 // Heights as map colours, from the plain to the peaks
 const TINTS = [[0, [44, 74, 66]], [150, [58, 88, 66]], [450, [92, 98, 66]], [900, [126, 112, 76]], [1400, [150, 134, 100]], [2100, [206, 202, 190]]];
@@ -71,17 +72,17 @@ export class Hud {
 
   // ---------- Map ----------
 
-  // Shaded land with the roads on it, w x h pixels around (cx, cz) at s metres per pixel
-  plan(w, h, cx, cz, s, bold) {
+  // Shaded land with the roads on it, w x h pixels around (cx, cz) at s metres per pixel; the land in blocks of grain pixels
+  plan(w, h, cx, cz, s, bold, grain = 1) {
     const m = document.createElement('canvas');
     m.width = w; m.height = h;
     const c = m.getContext('2d'), img = c.createImageData(w, h), d = img.data, x0 = cx - w / 2 * s, z0 = cz - h / 2 * s, e = Math.max(s, 40);
-    for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) {
-      const x = x0 + (u + 0.5) * s, z = z0 + (v + 0.5) * s, q = relief(x, z), o = (v * w + u) * 4;
+    for (let v = 0; v < h; v += grain) for (let u = 0; u < w; u += grain) {
+      const x = x0 + (u + grain / 2) * s, z = z0 + (v + grain / 2) * s, q = relief(x, z);
       let col = [12, 18, 38];
       if (q === -1) col = [58, 118, 160];
       else if (q !== null) { const a = relief(x - e, z), b = relief(x, z - e), k = 1 + Math.max(-0.28, Math.min(0.28, ((q - (a ?? q)) + (q - (b ?? q))) / e * 0.35)); col = tint(q).map(t => t * Math.round(k * 8) / 8); }
-      d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
+      for (let j = v; j < Math.min(h, v + grain); j++) for (let i = u; i < Math.min(w, u + grain); i++) { const o = (j * w + i) * 4; d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255; }
     }
     c.putImageData(img, 0, 0);
     const line = (pts, size, col) => {
@@ -154,6 +155,41 @@ export class Hud {
     return true;
   }
 
+  // The map on the screen in the dash, heading up: rgba bytes, lowest row first, with no alpha so that they shine by themselves.
+  // radio: the station when the radio is part of the screen
+  dash(car, cars, { clock, temp, radio }) {
+    const W = NAV.w, H = NAV.h, M = NAV.scale, size = 212, own = this.ctx;
+    if (!this.nav) { this.nav = document.createElement('canvas'); this.nav.width = W; this.nav.height = H; this.navCtx = this.nav.getContext('2d', { willReadFrequently: true }); }
+    const c = this.ctx = this.navCtx, top = 10, foot = radio ? 10 : 0, cx = W / 2, cy = Math.round(top + (H - top - foot) * 0.68), sin = Math.sin(-car.h), cos = Math.cos(-car.h);
+    const gx = Math.round(car.x / M / 24) * 24 * M, gz = Math.round(car.z / M / 24) * 24 * M;
+    if (this.navKey !== gx + ',' + gz) { this.navPlan = this.plan(size, size, gx, gz, M, 5, 3); this.navKey = gx + ',' + gz; }
+    c.fillStyle = INK; c.fillRect(0, 0, W, H);
+    c.save(); c.beginPath(); c.rect(0, top, W, H - top - foot); c.clip();
+    c.imageSmoothingEnabled = false;
+    c.translate(cx, cy); c.rotate(-car.h);
+    c.drawImage(this.navPlan, (gx - car.x) / M - size / 2, (gz - car.z) / M - size / 2);
+    c.restore();
+    for (const q of cars) {
+      const dx = (q.x - car.x) / M, dz = (q.z - car.z) / M, u = Math.round(cx + dx * cos - dz * sin), v = Math.round(cy + dx * sin + dz * cos);
+      if (u < 2 || u > W - 3 || v < top + 2 || v > H - foot - 3) continue;
+      c.fillStyle = INK; c.fillRect(u - 1, v - 1, 3, 3); c.fillStyle = WHITE; c.fillRect(u, v, 1, 1);
+    }
+    // North, at the edge of the map
+    const n = Math.min((W / 2 - 6) / Math.abs(sin || 1e-6), (cos > 0 ? cy - top - 6 : H - foot - cy - 6) / Math.abs(cos || 1e-6)), ny = Math.round(cy - cos * n);
+    let nx = Math.round(cx + sin * n);
+    if (Math.abs(nx - cx) < 13 && Math.abs(ny - cy) < 14) nx = cx + (sin < 0 ? -13 : 13); // not over the car
+    this.disc(nx, ny, 5, INK); this.text('K', nx - 2, ny - 3, WHITE, 1, 0, null);
+    // The car
+    for (const [col, g] of [[INK, 1], [WHITE, 0]]) { c.fillStyle = col; for (let k = -g; k < 8 + g; k++) { const w = Math.max(0, Math.min(3, k >> 1)) + g; c.fillRect(cx - w, cy - 4 + k, w * 2 + 1, 1); } }
+    c.fillStyle = INK; c.fillRect(0, 0, W, top); if (foot) c.fillRect(0, H - foot, W, foot);
+    this.text(clock, 3, 2, WHITE, 1, 0, null); this.text(temp + ' C', W - 2, 2, WHITE, 1, 1, null);
+    if (radio) this.text(radio, W / 2, H - 8, YELLOW, 1, 0.5, null);
+    this.ctx = own;
+    const d = c.getImageData(0, 0, W, H).data, o = this.navPixels ||= new Uint8Array(W * H * 4);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const a = (y * W + x) * 4, e = ((H - 1 - y) * W + x) * 4; o[e] = d[a]; o[e + 1] = d[a + 1]; o[e + 2] = d[a + 2]; o[e + 3] = 0; }
+    return o;
+  }
+
   // Heading up, with the traffic on it
   radar(car, cars, cx, cy, r) {
     const c = this.ctx, size = 160, cos = Math.cos(-car.h), sin = Math.sin(-car.h);
@@ -180,7 +216,8 @@ export class Hud {
 
   // ---------- Driving ----------
 
-  drive({ car, at, dir, cars, notices, arrival, clock, inside, when, blink, beams, running }) {
+  // screen: where the map in the dash is to be seen, which then takes the place of the radar; null when it is out of sight
+  drive({ car, at, dir, cars, notices, arrival, clock, inside, screen, when, blink, beams, running }) {
     const { width: W, height: H } = this.canvas, portrait = H > W, r = portrait ? 26 : 32, town = townAt(at.s);
     // Where we are and what comes next, in real kilometres
     const next = STOPS[runOf(at.s).id].filter(p => (p.s - at.s) * dir > (p.s ? 60 : -1) && p.name !== town?.name).sort((a, b) => (a.s - b.s) * dir)[0], number = numberAt(at.s), wide = number.length * 6 + 7;
@@ -191,8 +228,8 @@ export class Hud {
     [-1, 1].forEach((d, i) => { if (blink[i]) for (let k = 0; k < 7; k++) { this.ctx.fillStyle = '#4be06a'; this.ctx.fillRect(Math.round(W / 2) + d * (portrait ? 14 : 22) + d * k, 8 + k, 1, Math.max(1, 13 - k * 2)); } });
 
     const rx = portrait ? W - r - 9 : r + 10, ry = portrait ? 30 + r : H - r - 10;
-    this.radar(car, cars, rx, ry, r);
-    this.radarBox = { x0: rx - r, x1: rx + r, y0: ry - r, y1: ry + r };
+    if (screen) this.radarBox = screen;
+    else { this.radar(car, cars, rx, ry, r); this.radarBox = { x0: rx - r, x1: rx + r, y0: ry - r, y1: ry + r }; }
     const dx = portrait ? r + 9 : W - r - 11, dy = portrait ? 66 + r : H - r - 10;
     if (!inside) { // the driver's seat has real instruments
       this.dial(car, dx, dy, r + 1, clock);

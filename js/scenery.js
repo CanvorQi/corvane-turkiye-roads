@@ -4,14 +4,14 @@ import { box, quad } from './models.js';
 import { boardMesh, local, signMesh, signalMesh } from './signs.js';
 import { vehicle } from './fleet.js';
 import { SIGHTS } from './mapdata.js';
-import { CELL, CHUNK, DROP, N, RAIL, RAILS, RISE, SIDES, BAY, SKIRT, STEP, bayAt, chunkKey, columns, corner, halfWidth, narrow, noise, objects, openAt, point, poleAt, project, regionAt, road, runOf, townAt, water, worn } from './world.js';
+import { ENDS, FLARES, blankAt, CELL, CHUNK, DROP, N, RAIL, RAILS, RISE, SIDES, BAY, SKIRT, STEP, bayAt, chunkKey, columns, corner, halfWidth, narrow, noise, objects, openAt, point, poleAt, project, regionAt, road, runOf, townAt, water, worn } from './world.js';
 
 const mix = (a, b, t) => a + (b - a) * t, blend = (a, b, t) => a.map((v, i) => mix(v, b[i], t)), clamp01 = v => Math.max(0, Math.min(1, v));
 const SUN = [-0.5, 0.74, 0.45];
 
 // ---------- Land ----------
 const CROPS = [[0.62, 0.6, 0.3], [0.42, 0.52, 0.24], [0.74, 0.64, 0.36], [0.5, 0.38, 0.25], [0.36, 0.47, 0.22]];
-const LAVENDER = [0.52, 0.42, 0.68], ROSE = [0.78, 0.5, 0.56], POPPY = [0.84, 0.78, 0.86], LILAC = [0.7, 0.56, 0.74], WATER = [0.24, 0.44, 0.56], TRAVERTINE = [0.95, 0.96, 0.95];
+const LAVENDER = [0.52, 0.42, 0.68], ROSE = [0.78, 0.5, 0.56], POPPY = [0.84, 0.78, 0.86], LILAC = [0.7, 0.56, 0.74], WHEAT = [[0.84, 0.72, 0.38], [0.78, 0.65, 0.34], [0.4, 0.54, 0.24], [0.86, 0.76, 0.46], [0.6, 0.47, 0.32]], WATER = [0.24, 0.44, 0.56], TRAVERTINE = [0.95, 0.96, 0.95];
 const SCRUB = [0.52, 0.52, 0.32], STEPPE = [0.72, 0.64, 0.4], ROCK = [0.6, 0.56, 0.5], PINE = [0.27, 0.36, 0.21], SNOW = [0.93, 0.95, 0.98], EARTH = [0.64, 0.52, 0.38];
 
 function landColour(x, y, z, steep) {
@@ -23,7 +23,7 @@ function landColour(x, y, z, steep) {
   // Patchwork of fields on level ground
   if (steep < 0.16 && up < 1050) {
     const u = x * 0.93 + z * 0.37, v = z * 0.93 - x * 0.37, k = Math.abs(Math.floor(u / 58) * 7 + Math.floor(v / 37) * 13);
-    if (noise(x / 210 + 7, z / 210) > -0.35) { const region = regionAt(x, z), n = k % 5; c = blend(region === 'rose' && n < 3 ? (n ? LAVENDER : ROSE) : region === 'poppy' && n % 3 === 0 ? (n ? LILAC : POPPY) : CROPS[n], c, 0.2); }
+    if (noise(x / 210 + 7, z / 210) > -0.35) { const region = regionAt(x, z), n = k % 5; c = blend(region === 'rose' && n < 3 ? (n ? LAVENDER : ROSE) : region === 'poppy' && n % 3 === 0 ? (n ? LILAC : POPPY) : (region === 'wheat' ? WHEAT : CROPS)[n], c, 0.2); }
   }
   if (up > 1000) c = blend(c, PINE, clamp01((up - 1000) / 300) * clamp01(noise(x / 120, z / 120) + 0.7));
   if (steep > 0.34) c = blend(c, up < 700 ? EARTH : ROCK, clamp01((steep - 0.34) * 3.2));
@@ -75,16 +75,44 @@ export function roadPiece(k) {
       if (A[0] > 0.4 && openAt(s)) strip(0, e * A[0], 0, e * B[0], T.ASPHALT, tone);
       else if (A[0] > 0.4) { strip(0, e * (A[0] - 0.22), 0, e * (B[0] - 0.22), T.SOIL, VERGE, 0.2, 0.13); strip(e * (A[0] - 0.22), e * A[0], e * (B[0] - 0.22), e * B[0], T.STONE, KERB, 0.13, 0.13); strip(e * A[0], e * A[0], e * B[0], e * B[0], T.STONE, KERB.map(v => v * 0.8), 0.13, 0); } else col(0, tile, tone);
       col(1, tile, tone);
-      col(2, thin && !dash ? tile : T.PAINT, thin ? dash ? WHITE : tone : YELLOW.map((v, q) => mix(v, 1, bad ? 0.2 : q * 0)));
+      const open = !thin && openAt(s); col(2, thin && !dash || open ? tile : T.PAINT, open ? tone : thin ? dash ? WHITE : tone : YELLOW.map((v, q) => mix(v, 1, bad ? 0.2 : q * 0)));
       col(3, tile, tone); col(4, dash ? T.PAINT : tile, dash ? WHITE : tone); col(5, tile, tone);
-      col(6, bad && noise(i / 3, 9) > -0.1 ? tile : T.PAINT, bad ? tone : WHITE);
-      col(7, tile, tone.map(v => v * 0.92));
+      { const none = blankAt(i, e) || bad && noise(i / 3, 9) > -0.1; col(6, none ? tile : T.PAINT, none ? tone : WHITE); }
+      col(7, tile, blankAt(i, e) ? tone : tone.map(v => v * 0.92));
       if (bayAt(s, e)) { // filling station or rest area, level with the road
         for (let q = 0; q < 4; q++) strip(e * (wa + BAY * q / 4), e * (wa + BAY * (q + 1) / 4), e * (wb + BAY * q / 4), e * (wb + BAY * (q + 1) / 4), T.ASPHALT, [1.12, 1.1, 1.06]);
         strip(e * (wa + BAY), e * (wa + BAY + 2), e * (wb + BAY), e * (wb + BAY + 2), T.SOIL, [0.66, 0.57, 0.42], 0, -0.4);
         if (!bayAt(s - STEP, e) || !bayAt(s + STEP, e)) { const j = bayAt(s - STEP, e) ? i + 1 : i, w = halfWidth(j * STEP); quad(b, [at(j, e * w, -0.45), at(j, e * (w + BAY), -0.45), at(j, e * (w + BAY)), at(j, e * w)], T.STONE, KERB); }
       } else strip(e * wa, e * (wa + SKIRT), e * wb, e * (wb + SKIRT), T.SOIL, townAt(s) ? [0.66, 0.64, 0.6] : [0.66, 0.57, 0.42], 0, -DROP);
     }
+  }
+  // The planted strip ends in a round nose on both sides of an opening
+  for (let i = Math.max(first, 1); i < last; i++) for (const e of [-1, 1]) {
+    const s = i * STEP, j = e > 0 ? i : i + 1, W = columns(j * STEP)[0];
+    if (W < 0.8 || !openAt(s) || openAt(s - e * STEP) || !road[j]) continue;
+    const p = road[j], ring = Array.from({ length: 9 }, (_, n) => { const a = n / 8 * Math.PI, f = Math.sin(a) * W * e; return (lat, y) => { const q = Math.cos(a) * W * lat, g = f * lat; return [p.x - p.dz * q + p.dx * g, p.y + p.grade * g + y, p.z + p.dx * q + p.dz * g]; }; });
+    for (let n = 0; n < 8; n++) {
+      const [a, c] = e > 0 ? [ring[n], ring[n + 1]] : [ring[n + 1], ring[n]], top = 1 - 0.22 / W;
+      quad(b, [a(0, 0.2), a(0, 0.2), a(top, 0.13), c(top, 0.13)], T.SOIL, VERGE); quad(b, [a(top, 0.13), a(1, 0.13), c(1, 0.13), c(top, 0.13)], T.STONE, KERB); quad(b, [a(1, 0.13), a(1, 0), c(1, 0), c(1, 0.13)], T.STONE, KERB.map(v => v * 0.8));
+    }
+  }
+  // Rounded corners with their edge line, and the bank below them
+  for (const { s, grid } of FLARES) if (s >= first * STEP && s < last * STEP) {
+    const v = (p, y = 0) => [p.x, p.y + y, p.z], tone = [0.96, 0.96, 0.96], curve = grid.map(q => q.at(-1)), town = townAt(s) ? [0.66, 0.64, 0.6] : [0.66, 0.57, 0.42];
+    const both = (p, t, c, w = 1, h = 1) => quad(b, p, t, c, w, h);
+    for (let i = 1; i < grid.length; i++) {
+      for (let j = 1; j < grid[i].length; j++) both([v(grid[i - 1][j - 1]), v(grid[i][j - 1]), v(grid[i][j]), v(grid[i - 1][j])], T.ASPHALT, tone, 0.4, 0.4);
+    }
+    // Away from the corner is out
+    const at = i => { const a = curve[Math.max(0, i - 1)], c = curve[Math.min(curve.length - 1, i + 1)], l = Math.hypot(c.x - a.x, c.z - a.z) || 1; let nx = -(c.z - a.z) / l, nz = (c.x - a.x) / l; if (nx * (curve[i].x - grid[0][0].x) + nz * (curve[i].z - grid[0][0].z) < 0) { nx = -nx; nz = -nz; } return (d, y) => [curve[i].x + nx * d, curve[i].y + y, curve[i].z + nz * d]; };
+    for (let i = 1; i < curve.length; i++) { const p = at(i - 1), q = at(i); both([p(-0.55, 0.015), q(-0.55, 0.015), q(-0.4, 0.015), p(-0.4, 0.015)], T.PAINT, WHITE); both([p(0, 0), q(0, 0), q(1.6, -0.45), p(1.6, -0.45)], T.SOIL, town); }
+  }
+  // Stop line at the mouth, and tarmac under the seam between the two roads
+  for (const l of ENDS) if (l.s >= first * STEP && l.s < last * STEP) {
+    const on = (d, lat, y) => { const p = l.at(d, lat); return [p.x, p.y + y, p.z]; }, k = -l.out, w = halfWidth(l.end);
+    quad(b, [on(2.4, k * 0.25, 0.015), on(2.4, k * (w - 0.9), 0.015), on(2.9, k * (w - 0.9), 0.015), on(2.9, k * 0.25, 0.015)], T.PAINT, WHITE);
+    for (let i = 1; i < l.grid.length; i++) for (let j = 1; j < 3; j++) quad(b, [l.grid[i - 1][j - 1], l.grid[i][j - 1], l.grid[i][j], l.grid[i - 1][j]].map(p => [p.x, p.y, p.z]), T.ASPHALT, [0.96, 0.96, 0.96]);
+    const M = halfWidth(l.s); for (let u = -w - 1; u < w + 0.99; u += (w + 1) / 4) { const m = (a, lat) => { const p = point(l.s + a, l.side * lat); return [p.x, p.y - 0.012, p.z]; }; quad(b, [m(u, M - 0.3), m(u + (w + 1) / 4, M - 0.3), m(u + (w + 1) / 4, M + 0.6), m(u, M + 0.6)], T.ASPHALT, [0.96, 0.96, 0.96]); }
   }
   for (const [from, to, side] of RAILS) for (let i = Math.max(from, first); i < Math.min(to, last); i++) {
     const a = side * (halfWidth(i * STEP) + RAIL), p = at(i, a), q = at(i + 1, a), up = (v, y) => [v[0], v[1] + y, v[2]];
@@ -224,6 +252,98 @@ const THINGS = {
     turned(b, o, [[15.5, 66], [15.2, 75]], n, T.STONE, stone);
     for (const k of [0, 3, 6, 9, 12]) { const a = k / n * 6.2832; turned(b, o, [[2.6, 66], [2.3, 78], [0, 78]], 6, T.STONE, stone, Math.cos(a) * 14.6, Math.sin(a) * 14.6); }
     block(b, o, 7, 7, 70, 80, T.STONE, stone, 4, 4, 2, -1);
+  },
+  // Konya: the tomb with its fluted green cone, lead domes round it and one minaret
+  mevlana(b, o) {
+    const stone = [0.93, 0.89, 0.8], lead = [0.56, 0.62, 0.68], green = [0.1, 0.56, 0.5], at = block(b, o, 40, 26, -SINK, 7, T.STONE, stone, 4, 4);
+    quad(b, [at(-20, 7, 13), at(20, 7, 13), at(20, 7, -13), at(-20, 7, -13)], T.WHITE, lead);
+    for (const u of [-14, -5, 14]) for (const v of [-6, 6]) turned(b, o, [[4.2, 7], [4.2, 8], [3.8, 9.6], [2.4, 11], [0, 11.8]], 10, T.WHITE, lead, u, v);
+    turned(b, o, [[5.2, 7], [5.2, 15]], 16, T.WHITE, green, 5, 0);
+    const n = 32, tip = at(5, 28, 0), p = k => { const a = k / n * 6.2832, r = k % 2 ? 5.6 : 4.8; return at(5 + Math.cos(a) * r, 15, Math.sin(a) * r); };
+    for (let k = 0; k < n; k++) face(b, [p(k + 1), p(k), tip, tip], T.WHITE, green.map(v => v * (k % 2 ? 1.12 : 0.88)), 1, 1);
+    turned(b, o, [[0.2, 27.6], [0.2, 30.5]], 4, T.WHITE, [0.95, 0.8, 0.3], 5, 0);
+    turned(b, o, [[1.4, -SINK], [1.4, 8], [1, 9.5], [0.95, 23], [1.8, 23.8], [1.8, 24.8], [0.85, 24.8], [0.85, 29]], 8, T.STONE, stone, -18, 10);
+    turned(b, o, [[1.05, 29], [0, 35]], 8, T.WHITE, green, -18, 10);
+  },
+  tram(b, o) {
+    const at = local(o);
+    for (const v of [-0.75, 0.75]) block(b, o, 60, 0.12, -0.6, 0.08, T.WHITE, [0.5, 0.5, 0.52], 60, 4, 0, v);
+    for (const u of [-10, 0, 10]) {
+      block(b, o, 7, 1.6, 0.05, 0.35, T.WHITE, [0.15, 0.15, 0.16], 20, 4, u);
+      block(b, o, 9.6, 2.5, 0.35, 1.3, T.WHITE, [0.12, 0.5, 0.42], 20, 4, u);
+      block(b, o, 9.6, 2.5, 1.3, 2.6, T.GLASS, [1, 1, 1], 1.6, 1.3, u);
+      block(b, o, 9.6, 2.5, 2.6, 3.2, T.WHITE, [0.94, 0.94, 0.92], 20, 4, u);
+      quad(b, [at(u - 4.8, 3.2, 1.25), at(u + 4.8, 3.2, 1.25), at(u + 4.8, 3.2, -1.25), at(u - 4.8, 3.2, -1.25)], T.WHITE, [0.75, 0.76, 0.76]);
+    }
+  },
+  // Beysehir: seven arches over the outlet of the lake
+  bridge(b, o) {
+    const stone = [0.82, 0.75, 0.62], at = local(o);
+    for (let k = 0; k <= 7; k++) block(b, o, 3, 7, -4, 5, T.STONE, stone, 3, 3, -31.5 + k * 9);
+    for (let k = 0; k < 7; k++) for (const e of [-1, 1]) block(b, o, 1.5, 6.8, 3.4, 5, T.STONE, stone.map(v => v * 0.92), 3, 3, -27 + k * 9 + e * 2.25);
+    block(b, o, 66, 7, 5, 6.6, T.STONE, stone, 3, 3);
+    quad(b, [at(-33, 6.6, 3.5), at(33, 6.6, 3.5), at(33, 6.6, -3.5), at(-33, 6.6, -3.5)], T.STONE, stone.map(v => v * 0.85), 20, 2);
+    for (const v of [-3.3, 3.3]) block(b, o, 66, 0.4, 6.6, 7.5, T.STONE, stone, 3, 3, 0, v);
+  },
+  // Aksehir: Nasreddin Hoca, sitting on his donkey the wrong way round
+  hoca(b, o) {
+    const at = block(b, o, 5, 3, -SINK, 1.6, T.STONE, [0.86, 0.83, 0.76], 3, 3), grey = [0.56, 0.54, 0.52], white = [0.95, 0.94, 0.9];
+    quad(b, [at(-2.5, 1.6, 1.5), at(2.5, 1.6, 1.5), at(2.5, 1.6, -1.5), at(-2.5, 1.6, -1.5)], T.STONE, [0.8, 0.77, 0.7]);
+    for (const u of [-1.2, 1.2]) for (const v of [-0.35, 0.35]) block(b, o, 0.32, 0.32, 1.6, 2.9, T.WHITE, grey, 4, 4, u, v);
+    block(b, o, 3, 1.1, 2.8, 3.9, T.WHITE, grey, 4, 4);
+    quad(b, [at(-1.5, 3.9, 0.55), at(1.5, 3.9, 0.55), at(1.5, 3.9, -0.55), at(-1.5, 3.9, -0.55)], T.WHITE, [0.7, 0.2, 0.16]);
+    block(b, o, 0.6, 0.6, 3.6, 5.1, T.WHITE, grey, 4, 4, 1.7); block(b, o, 1.2, 0.55, 4.6, 5.2, T.WHITE, grey, 4, 4, 2.2);
+    for (const v of [-0.2, 0.2]) block(b, o, 0.14, 0.14, 5.1, 5.9, T.WHITE, grey, 4, 4, 1.7, v);
+    turned(b, o, [[0.75, 3.9], [0.62, 5.2], [0.3, 5.7]], 8, T.WHITE, [0.24, 0.42, 0.52], -0.2); turned(b, o, [[0.34, 5.6], [0.38, 6], [0.3, 6.3]], 8, T.WHITE, [0.8, 0.6, 0.45], -0.2);
+    turned(b, o, [[0.3, 5.3], [0.26, 5.9]], 6, T.WHITE, white, -0.5); turned(b, o, [[0.45, 6.2], [0.8, 6.5], [0.7, 7], [0, 7.3]], 10, T.WHITE, white, -0.2);
+  },
+  // Catalhoyuk: a low mound of earth with a vaulted timber shelter over the dig
+  mound(b, o) {
+    const at = local(o), n = 20, rings = [[1, -3], [0.94, 1.2], [0.72, 4.6], [0.45, 6.4], [0, 6.8]], p = ([r, y], k) => { const a = k / n * 6.2832; return at(Math.cos(a) * r * 30, y, Math.sin(a) * r * 22); };
+    for (let i = 1; i < rings.length; i++) for (let k = 0; k < n; k++) face(b, [p(rings[i - 1], k + 1), p(rings[i - 1], k), p(rings[i], k), p(rings[i], k + 1)], T.SOIL, [0.68, 0.58, 0.4].map(v => v * (0.94 + 0.1 * ((k * 3 + i) % 4) / 4)), 5, 5);
+    const arch = (u, k) => { const a = k / 8 * Math.PI; return at(u, 5.4 + Math.sin(a) * 7, Math.cos(a) * 9); };
+    for (let i = 0; i < 4; i++) { const u = -14 + i * 7; for (let k = 0; k < 8; k++) { quad(b, [arch(u, k), arch(u + 6.4, k), arch(u + 6.4, k + 1), arch(u, k + 1)], T.WHITE, [0.93, 0.92, 0.86], 2, 1); quad(b, [arch(u + 6.4, k), arch(u + 7, k), arch(u + 7, k + 1), arch(u + 6.4, k + 1)], T.BARK, [0.66, 0.46, 0.28], 1, 1); } }
+    // Mud-brick rooms in front of the shelter
+    for (let k = 0; k < 4; k++) block(b, o, 4.2, 3.4, 0, 4.6 + k % 2 * 0.5, T.HOUSE, [0.8, 0.66, 0.48], 9, 9, -12 + k * 8, 14);
+  },
+  // Binbirkilise: the apse and arches of a church in dark stone, open to the sky
+  church(b, o) {
+    const stone = [0.62, 0.52, 0.46];
+    for (const v of [-6, 6]) for (let k = 0; k < 5; k++) { block(b, o, 1.5, 1.2, -SINK, 4.4, T.STONE, stone, 3, 3, -11 + k * 5, v); if (k < 4 && !(v > 0 && k === 2)) block(b, o, 5, 1.2, 4.4, 6 - k % 2 * 0.6, T.STONE, stone, 3, 3, -8.5 + k * 5, v); }
+    for (const v of [-4.4, 4.4]) block(b, o, 1.4, 4.4, -SINK, 7.6, T.STONE, stone, 3, 3, -12.4, v);
+    block(b, o, 1.4, 4.4, 4.2, 7.6, T.STONE, stone.map(v => v * 0.94), 3, 3, -12.4, 0);
+    turned(b, o, [[4.6, -SINK], [4.6, 6], [3.6, 8.2], [1.8, 9.4], [0, 9.8]], 12, T.STONE, stone, 11, 0);
+    for (const [u, v] of [[-3, 9], [4, -9.5], [-15, 6]]) block(b, o, 1.6, 1.1, -SINK, 0.8, T.STONE, stone, 3, 3, u, v);
+  },
+  // Karaman: the inner castle, round and square towers in a ring
+  keep(b, o) {
+    const stone = [0.82, 0.74, 0.6], n = 8, R = 19, spots = Array.from({ length: n }, (_, k) => { const a = (k + 0.5) / n * 6.2832; return [Math.cos(a) * R, Math.sin(a) * R]; });
+    turned(b, o, [[22, -4], [20.5, 3], [0, 3.2]], 16, T.SOIL, [0.52, 0.56, 0.32]);
+    const at = local(o);
+    spots.forEach(([u, v], k) => {
+      const [x, y] = spots[(k + 1) % n], l = Math.hypot(x - u, y - v), a = [-(y - v) / l * 0.9, (x - u) / l * 0.9];
+      for (const e of [1, -1]) face(b, [at(u + a[0] * e, 0, v + a[1] * e), at(x + a[0] * e, 0, y + a[1] * e), at(x + a[0] * e, 11, y + a[1] * e), at(u + a[0] * e, 11, v + a[1] * e)][e > 0 ? 'slice' : 'reverse'](), T.STONE, stone.map(q => q * (e > 0 ? 0.9 : 1)), 4, 3);
+      quad(b, [at(u + a[0], 11, v + a[1]), at(x + a[0], 11, y + a[1]), at(x - a[0], 11, y - a[1]), at(u - a[0], 11, v - a[1])], T.STONE, stone, 4, 1);
+      if (k % 2) { turned(b, o, [[3.2, 0], [2.9, 15], [0, 15]], 10, T.STONE, stone, u, v); for (let j = 0; j < 6; j++) { const q = j / 6 * 6.2832; block(b, o, 0.9, 0.9, 15, 16.1, T.STONE, stone, 3, 3, u + Math.cos(q) * 2.3, v + Math.sin(q) * 2.3); } }
+      else { block(b, o, 5.6, 5.6, 0, 14, T.STONE, stone, 3, 3, u, v); quad(b, [at(u - 2.8, 14, v + 2.8), at(u + 2.8, 14, v + 2.8), at(u + 2.8, 14, v - 2.8), at(u - 2.8, 14, v - 2.8)], T.STONE, stone, 2, 2); }
+    });
+  },
+  // Seydisehir: the long halls and striped chimneys of the aluminium works
+  smelter(b, o) {
+    const at = local(o), wall = [0.72, 0.75, 0.77];
+    for (const v of [-13, 1]) {
+      block(b, o, 80, 11, -SINK, 9, T.WHITE, wall, 10, 9, 0, v);
+      block(b, o, 80, 11.06, 5.4, 6.8, T.GLASS, [1, 1, 1], 4, 1.4, 0, v);
+      quad(b, [at(-40, 9, v + 5.5), at(40, 9, v + 5.5), at(40, 11.4, v), at(-40, 11.4, v)], T.WHITE, [0.55, 0.58, 0.6]); quad(b, [at(-40, 11.4, v), at(40, 11.4, v), at(40, 9, v - 5.5), at(-40, 9, v - 5.5)], T.WHITE, [0.5, 0.53, 0.55]);
+      for (const e of [-1, 1]) face(b, [at(e * 40, 9, v - 5.5), at(e * 40, 9, v + 5.5), at(e * 40, 11.4, v), at(e * 40, 11.4, v)], T.WHITE, wall, 1, 1);
+    }
+    for (const u of [-26, 4, 30]) for (let k = 0; k < 5; k++) turned(b, o, [[2.2 - k * 0.2, k ? k * 9 : -SINK], [2 - k * 0.2, k * 9 + 9]], 10, T.WHITE, k > 2 && k % 2 ? [0.8, 0.2, 0.16] : [0.88, 0.87, 0.84], u, -6);
+    for (const u of [-34, 16]) turned(b, o, [[4.4, -SINK], [4.4, 12], [0, 14]], 12, T.WHITE, [0.84, 0.85, 0.86], u, 13);
+    boardMesh(b, { ...o, name: 'ALÜMİNYUM FABRİKASI', x: at(0, 0, 7)[0], z: at(0, 0, 7)[2] }, 6.9, 18, 1.8, [0.14, 0.3, 0.5]);
+  },
+  silo(b, o) {
+    for (const u of [-12, -4, 4]) turned(b, o, [[3.8, -SINK], [3.8, 17], [0, 19.5]], 12, T.WHITE, [0.8, 0.82, 0.83], u, 0);
+    block(b, o, 7, 8, -SINK, 24, T.WHITE, [0.86, 0.84, 0.78], 8, 6, 12.5, 0); block(b, o, 25, 1.6, 19.4, 21, T.WHITE, [0.7, 0.72, 0.74], 8, 4, -2, 0);
   },
   thermal(b, o) {
     block(b, o, o.w, 9, -SINK, 0, T.STONE, [0.7, 0.66, 0.6], 4, 4, 0, -3);

@@ -4,23 +4,23 @@ import * as world from './world.js';
 import { SPAN, landChunk, pieces, roadPiece, sideRoad } from './scenery.js';
 import { IDENTITY, Renderer, camera, mul, perspective, pose } from './gl.js';
 import { RIMS, carMesh, quad, wheel, wheelX } from './models.js';
-import { cockpitMesh, moving, seat, steeringMesh, turned } from './cockpit.js';
+import { cockpitMesh, moving, screenOf, seat, steeringMesh, turned } from './cockpit.js';
 import { HOURS, WEATHERS, Weather, showHour } from './sky.js';
 import { STATIONS } from './radio.js';
 import { T } from './textures.js';
 import { Audio } from './audio.js';
 import { Input } from './input.js';
-import { Hud, YELLOW } from './hud.js';
+import { Hud, NAV, YELLOW } from './hud.js';
 import { Intro } from './intro.js';
 import { PIXELS, loadSettings, settingsItems } from './settings.js';
 import { HEADS, LAMPS } from './signs.js';
 import { LEVELS, Traffic, asSeen, phase } from './traffic.js';
 import { vehicle } from './fleet.js';
 
-export const VERSION = '0.8';
+export const VERSION = '1.0';
 const { CHUNK, JUNCTIONS, SIDES, STEP, TOWNS, road } = world;
 // Where a drive can begin
-const STARTS = ['İZMİR', 'SELÇUK', 'AYDIN', 'NAZİLLİ', 'DENİZLİ', 'ÇARDAK', 'DİNAR', 'KEÇİBORLU', 'ISPARTA', 'EĞİRDİR', 'BURDUR', 'ÇELTİKÇİ', 'AĞLASUN', 'SANDIKLI', 'AFYONKARAHİSAR', 'ŞUHUT', 'SENİRKENT', 'ULUBORLU'];
+const STARTS = ['İZMİR', 'SELÇUK', 'AYDIN', 'NAZİLLİ', 'DENİZLİ', 'ÇARDAK', 'DİNAR', 'KEÇİBORLU', 'ISPARTA', 'EĞİRDİR', 'BURDUR', 'ÇELTİKÇİ', 'AĞLASUN', 'SANDIKLI', 'AFYONKARAHİSAR', 'ŞUHUT', 'SENİRKENT', 'ULUBORLU', 'AKŞEHİR', 'ILGIN', 'KONYA', 'BEYŞEHİR', 'ŞARKİKARAAĞAÇ', 'GELENDOST', 'ÇUMRA', 'KARAMAN', 'BOZKIR', 'SEYDİŞEHİR'];
 const townOf = name => TOWNS.find(t => t.name === name), townSpot = name => world.PLACES.find(p => p.name === name);
 const FOV = 0.95, HEAD = -0.12, CHASE = 0, COCKPIT = 1, HOOD = 2;
 const SAVE = 'corvane-turkiye';
@@ -455,6 +455,7 @@ function scene(eye, fov, rect = null) {
   r.drawDynamic(fxs);
 }
 
+let navAt = -1, navBox = null;
 // The dashboard goes on top of the road, then the road behind goes into the mirror
 function interior(fov) {
   const { spec } = car, s = seat(spec), w = view.width, h = view.height, vp = mul(perspective(fov, w / h, 0.05, 20), camera(...cam.eye, cam.look, HEAD));
@@ -468,6 +469,15 @@ function interior(fov) {
     rain: weather.rain, snow: weather.snowAt(car.y), wipe, time: clock,
   });
   r.drawDynamic(buf);
+  // The map on the screen, a few times a second
+  const m = screenOf(spec), sheet = [], fresh = clock - navAt > 0.06 || clock < navAt;
+  if (fresh) navAt = clock;
+  quad(sheet, [[m.x0, m.y0, m.z], [m.x1, m.y0, m.z], [m.x1, m.y1, m.z], [m.x0, m.y1, m.z]], T.WHITE, [1, 1, 1]);
+  r.picture(sheet, fresh ? hud.dash(car, traffic.all(), { clock: showHour(hour), temp: weather.temperature(hour, car.y), radio: spec.inside.screen ? STATIONS[save.station].name : null }) : null, NAV.w, NAV.h);
+  const spot = (u, v, z) => { const q = [0, 1, 3].map(i => vp[i] * u + vp[4 + i] * v + vp[8 + i] * z + vp[12 + i]); return [(q[0] / q[2] + 1) / 2 * overlay.width, (1 - q[1] / q[2]) / 2 * overlay.height]; };
+  const [a0, b0] = spot(m.x0, m.y1, m.z), [a1, b1] = spot(m.x1, m.y0, m.z);
+  // On a narrow upright display the screen can lie outside the picture; then the radar stays
+  navBox = cam.look ? { x0: 0, x1: 0, y0: 0, y1: 0 } : a0 > -4 && a1 < overlay.width + 4 && b0 > 0 && b1 < overlay.height ? { x0: a0, x1: a1, y0: b0, y1: b1 } : null;
   if (cam.look) return;
   const { x, y, z, w: mw, h: mh } = s.mirror;
   const on = (u, v) => { const q = [0, 1, 3].map(i => vp[i] * u + vp[4 + i] * v + vp[8 + i] * z + vp[12 + i]); return [Math.round((q[0] / q[2] + 1) / 2 * w), Math.round((q[1] / q[2] + 1) / 2 * h)]; };
@@ -554,7 +564,7 @@ function render(dt, budget) {
   else if (state === 'garage' || state === 'workshop') hud.garage(car.spec, items, selected);
   else if (state === 'map' || state === 'pick') hud.fullMap(car, input.touch, state === 'pick' ? { name: save.from, starts: STARTS } : null);
   else if (panel) hud.panel(panel, items, selected);
-  else hud.drive({ car, at, dir, cars: traffic.all(), notices, arrival, clock, inside: cam.view === COCKPIT, when: showHour(hour) + '  ' + weather.temperature(hour, car.y) + ' C', blink: blinks(), beams: beams(), running });
+  else hud.drive({ car, at, dir, cars: traffic.all(), notices, arrival, clock, inside: cam.view === COCKPIT, screen: cam.view === COCKPIT ? navBox : null, when: showHour(hour) + '  ' + weather.temperature(hour, car.y) + ' C', blink: blinks(), beams: beams(), running });
   audio.update(state === 'drive' ? car : null, inMenu() ? 'menu' : null, state === 'drive' ? rush() : 0, { station: onRoad ? STATIONS[save.station].id : null, rain: onRoad ? weather.rain * (1 - weather.snowAt(car.y)) : 0, inside: cam.view === COCKPIT, running, horn: state === 'drive' && (input.held('KeyH') || input.pressed('horn')) });
 }
 

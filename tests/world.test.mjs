@@ -10,10 +10,16 @@ const strip = (from, to, step) => world.RUNS.flatMap(r => Array.from({ length: M
 
 test('the roads run at the real heights, and a car can climb all of it', () => {
   const up = name => { const t = world.TOWNS.find(q => q.name === name); return road[Math.min(N - 1, Math.round(t.s / STEP))].y * RISE; };
-  for (const [name, real] of [['AYDIN', 65], ['NAZİLLİ', 85], ['ÇARDAK', 860], ['DİNAR', 870], ['ISPARTA', 1035], ['EĞİRDİR', 925], ['BURDUR', 960], ['AĞLASUN', 1100], ['SANDIKLI', 1090], ['AFYONKARAHİSAR', 1020], ['ŞUHUT', 1130], ['SENİRKENT', 960], ['ULUBORLU', 1050]]) assert.ok(Math.abs(up(name) - real) < 70, `${name} at ${up(name).toFixed(0)} m`);
+  for (const [name, real] of [['AYDIN', 65], ['NAZİLLİ', 85], ['ÇARDAK', 860], ['DİNAR', 870], ['ISPARTA', 1035], ['EĞİRDİR', 925], ['BURDUR', 960], ['AĞLASUN', 1100], ['SANDIKLI', 1090], ['AFYONKARAHİSAR', 1020], ['ŞUHUT', 1130], ['SENİRKENT', 960], ['ULUBORLU', 1050], ['AKŞEHİR', 1010], ['KONYA', 1016], ['BEYŞEHİR', 1125], ['GELENDOST', 940], ['ÇUMRA', 1013], ['KARAMAN', 1039], ['BOZKIR', 1195], ['SEYDİŞEHİR', 1123]]) assert.ok(Math.abs(up(name) - real) < 70, `${name} at ${up(name).toFixed(0)} m`);
   assert.ok(LENGTH > 44000 && world.RUNS[1].to - world.RUNS[1].from > 10000);
   assert.ok(road.every(p => Math.abs(p.grade) < 0.12));
   assert.deepEqual(['İZMİR', 'AYDIN', 'DENİZLİ', 'ISPARTA'].filter(n => !world.townAt(Math.min(LENGTH - 1, world.TOWNS.find(t => t.name === n).s)).city), []);
+});
+
+test('every landmark has found its place', () => {
+  const seen = new Set();
+  for (const r of world.RUNS) for (let s = r.from; s < r.to; s += 60) { const p = world.point(s, 0), i = Math.floor(p.x / world.CHUNK), j = Math.floor(p.z / world.CHUNK); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const o of world.objects(i + a, j + b)) seen.add(o.kind); }
+  assert.deepEqual(['castle', 'ruins', 'karahisar', 'thermal', 'quarry', 'mevlana', 'tram', 'hoca', 'silo', 'mound', 'church', 'keep', 'smelter'].filter(k => !seen.has(k)), []);
 });
 
 test('a car can drive every side road to its village', () => {

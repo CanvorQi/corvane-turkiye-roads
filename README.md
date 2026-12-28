@@ -1,8 +1,10 @@
 # Corvane: Türkiye Roads
 
-**Sürüm 0.8**, Bihune Games
+**Sürüm 1.0**, Bihune Games
 
-Türkiye yollarında sakin bir uzun yol oyunu. Polis, görev, süre, para ve hasar yok. Ana yol eski devlet yoluyla İzmir → Isparta → Eğirdir: Selçuk, Aydın, Nazilli, Denizli, Çardak, Dinar, Keçiborlu (oyunda 44,6 km). Keçiborlu'dan sonra Burdur yolu ayrılır; Burdur, Çeltikçi ve Ağlasun üzerinden Isparta'ya bağlanır (oyunda 10,7 km). Dinar'dan sonra Afyon halkası başlar: Sandıklı, Afyonkarahisar, Şuhut, Senirkent ve Uluborlu üzerinden Keçiborlu'dan önce anayola döner (oyunda 22,1 km). Sandıklı ile Şuhut'u dar bir ilçe yolu bağlar (oyunda 2,8 km). Açılışta saati ve havayı seçersin; YOLA ÇIK haritayı açar, 18 yerden nereden başlayacağını orada işaretlersin (oklar ya da tıklama, sonra Enter ya da YOLA ÇIK). Varış yoktur, istediğin yöne sürersin.
+Türkiye yollarında sakin bir uzun yol oyunu. Polis, görev, süre, para ve hasar yok. Ana yol eski devlet yoluyla İzmir → Isparta → Eğirdir: Selçuk, Aydın, Nazilli, Denizli, Çardak, Dinar, Keçiborlu (oyunda 44,6 km). Keçiborlu'dan sonra Burdur yolu ayrılır; Burdur, Çeltikçi ve Ağlasun üzerinden Isparta'ya bağlanır (oyunda 10,7 km). Dinar'dan sonra Afyon halkası başlar: Sandıklı, Afyonkarahisar, Şuhut, Senirkent ve Uluborlu üzerinden Keçiborlu'dan önce anayola döner (oyunda 22,1 km). Sandıklı ile Şuhut'u dar bir ilçe yolu bağlar (oyunda 2,8 km). Afyonkarahisar'dan sonra Konya halkası ayrılır: Akşehir, Ilgın, Konya, Beyşehir, Şarkikaraağaç ve Gelendost üzerinden Eğirdir'e iner (oyunda 44,4 km). Konya'dan Karaman halkası ayrılır: Çumra ovasından Karaman'a, oradan Güneysınır, Bozkır ve Seydişehir üzerinden Beyşehir'e çıkar (oyunda 29,3 km). Açılışta saati ve havayı seçersin; YOLA ÇIK haritayı açar, 28 yerden nereden başlayacağını orada işaretlersin (oklar ya da tıklama, sonra Enter ya da YOLA ÇIK). Varış yoktur, istediğin yöne sürersin.
+
+Dış ve kaput kamerasında radar sol altta durur; sürücü gözünde harita arabanın orta ekranındadır. Eski arabalarda bu, panele takılı bir cihazdır.
 
 Kavşaklardan önce hangi yolun nereye gittiğini yazan yön tabelası, dönüşte ok levhası vardır.
 
@@ -20,7 +22,7 @@ Kütüphane ve derleme adımı yok. Çizim WebGL2 ile yapılır; dokular, modell
 | Arkaya bak | V | |
 | Yola dön | R | X |
 | Görüntü: iri, klasik, ince, ultra | G | |
-| Harita: aç, kapat | M veya radara tıkla | Back |
+| Harita: aç, kapat | M; radara ya da arabadaki ekrana tıkla | Back |
 | Haritada yakınlık / gezme | Z / oklar | |
 | Korna (basılı tut) | H | |
 | Selektör (basılı tut) | K | |

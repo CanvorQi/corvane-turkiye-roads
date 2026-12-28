@@ -16,7 +16,7 @@ const VIA = [[27.1290, 38.4060], [27.1330, 38.3000], [27.3500, 38.1800], [27.372
   [28.9230, 37.9260], [29.0500, 37.8000], [29.2600, 37.8060], [29.5000, 37.8250], [29.8000, 37.8650], [30.0200, 38.0250], [30.2600, 37.9700], [30.5537, 37.7648]];
 // It goes on to Egirdir
 const EAST = [[30.5537, 37.7648], [30.8480, 37.8740]];
-// Roads that leave another one and come back to it. on: number of that road; forks: where, and on which side of it, going its way;
+// Roads that leave another one and come back to it or to a third. on: number of that road, or of both; forks: where, and on which side of it, going its way;
 // ways: a wider area of mapped roads that this one needs
 const BRANCHES = [
   // Burdur, Celtikci, Aglasun: from Keciborlu to Isparta
@@ -25,8 +25,12 @@ const BRANCHES = [
   { file: 'route-afyon.json', via: [[30.1660, 38.0640], [30.5400, 38.7560], [30.5477, 38.5278], [30.6597, 38.3171], [30.7127, 38.1923], [30.2964, 37.9421]], on: 0, forks: [[30.1810, 38.0815, -1], [30.2932, 37.9731, -1]], ways: ['roads-afyon.json', 'way[highway~"^(trunk|primary|secondary|tertiary)$"](37.93,30.10,38.86,30.90);out tags geom;'] },
   // From Sandikli straight over to Suhut
   { file: 'route-suhut.json', via: [[30.2604, 38.4618], [30.2751, 38.4646], [30.5460, 38.5310]], on: 2, forks: [[30.2604, 38.4618, 1], [30.5477, 38.5278, 1]] },
+  // Aksehir, Ilgin, Konya, Beysehir: from Afyonkarahisar round to Egirdir
+  { file: 'route-konya.json', via: [[30.5400, 38.7560], [31.4160, 38.3570], [32.4930, 37.8720], [31.7260, 37.6780], [30.8480, 37.8740]], on: [2, 0], forks: [[30.5652, 38.7306, -1], [30.8100, 37.8700, 1]], ways: ['roads-konya.json', 'way[highway~"^(trunk|primary|secondary)$"](37.55,30.55,38.85,32.70);out tags geom;'] },
+  // Cumra, Karaman, Bozkir, Seydisehir: from Konya to Beysehir. Out over the plain by Arikoren and Kilbasan, as the state road is needed for the way back
+  { file: 'route-karaman.json', via: [[32.4930, 37.8720], [32.7740, 37.5730], [32.9308, 37.4521], [33.1855, 37.3217], [33.2150, 37.1810], [32.2460, 37.1890], [31.8480, 37.4190], [31.7260, 37.6780]], on: 4, forks: [[32.4680, 37.8772, -1], [31.7480, 37.7125, -1]], ways: ['roads-karaman-all.json', '(way[highway~"^(trunk|primary|secondary|tertiary)$"](37.05,31.65,37.88,33.35);way[highway~"^(unclassified|residential)$"](37.18,32.77,37.60,33.24););out tags geom;'] },
 ];
-const SIGHTS = { castle: [27.3678, 37.9526], efes: [27.3417, 37.9396], pamukkale: [29.1230, 37.9250], karahisar: [30.5322, 38.7556] };
+const SIGHTS = { castle: [27.3678, 37.9526], efes: [27.3417, 37.9396], pamukkale: [29.1230, 37.9250], karahisar: [30.5322, 38.7556], mevlana: [32.5047, 37.8707] };
 
 const LON0 = 28.85, LAT0 = 38.05;
 const KX = 111320 * Math.cos(LAT0 * Math.PI / 180) / SCALE, KZ = 110990 / SCALE;
@@ -133,6 +137,8 @@ const lakes = (await json('roads-lakes.json', overpass('way[highway~"^(trunk|pri
 const settled = [...new Map([
   ...(await json('places.json', overpass('node[place~"^(city|town|village)$"](37.6,27.0,38.5,30.7);out;'))).elements,
   ...(await json('places-lakes.json', overpass('node[place~"^(city|town|village)$"](37.5,30.0,38.2,31.1);out;'))).elements,
+  ...(await json('places-konya.json', overpass('node[place~"^(city|town|village)$"](37.50,30.75,38.85,32.80);out;'))).elements,
+  ...(await json('places-karaman.json', overpass('node[place~"^(city|town|village)$"](37.02,31.65,37.80,33.45);out;'))).elements,
   ...(await json('places-afyon.json', overpass('node[place~"^(city|town|village)$"](37.93,30.10,38.90,30.95);out;'))).elements,
 ].map(e => [e.id, e])).values()];
 const cutUp = ways => ways.flatMap(y => y.geometry.slice(1).map((b, k) => ({ a: toGame([y.geometry[k].lon, y.geometry[k].lat]), b: toGame([b.lon, b.lat]), divided: y.tags.oneway === 'yes' })));
@@ -237,19 +243,20 @@ const roads = [{ first: 0, line, ups, kinds: widths(main.map(q => q.p)), numbers
 const links = [];
 for (const { file, via, on, forks: FORKS, ways } of BRANCHES) {
   if (ways) chart(cutUp((await json(ways[0], overpass(ways[1]))).elements));
-  const { first: base, line, ups } = roads[on];
+  const parents = [0, 1].map(e => roads[Array.isArray(on) ? on[e] : on]);
   const all = direct(traced([await asked(file, via)])), nearest = p => all.reduce((b, q, i) => (gap(q.p, p) < gap(all[b].p, p) ? i : b), 0), [a, b] = FORKS.map(q => nearest(toGame(q)));
   let part = all.slice(a, b + 1);
-  const eased = loosen(smooth(part.map(q => q.p), 16)), clear = p => lo(line.map(q => gap(p, q)));
+  const eased = loosen(smooth(part.map(q => q.p), 16)), clear = (p, e) => lo(parents[e].line.map(q => gap(p, q)));
   let i0 = 0, i1 = eased.length - 1;
-  while (clear(eased[i0]) < 210) i0++;
-  while (clear(eased[i1]) < 170) i1--;
+  while (clear(eased[i0], 0) < 210) i0++;
+  while (clear(eased[i1], 1) < 170) i1--;
   const share = part.length / eased.length;
   part = part.slice(Math.round(i0 * share), Math.round(i1 * share) + 1);
-  const mouths = [[FORKS[0], eased[i0]], [FORKS[1], eased[i1]]].map(([fork, out]) => {
+  const mouths = [[FORKS[0], eased[i0]], [FORKS[1], eased[i1]]].map(([fork, out], e) => {
+    const { line, ups } = parents[e];
     const c = toGame(fork), mid = line.reduce((b, q, i) => (gap(q, c) < gap(line[b], c) ? i : b), 0);
     let best, cost = Infinity;
-    for (let i = mid - 70; i <= mid + 70; i++) {
+    for (let i = Math.max(16, mid - 70); i <= Math.min(line.length - 17, mid + 70); i++) {
       const p = line[i - 12], q = line[i + 12], u = [(line[i + 1][0] - line[i - 1][0]) / 2 / STEP, (line[i + 1][1] - line[i - 1][1]) / 2 / STEP];
       const turn = Math.abs(Math.atan2(q[1] - line[i][1], q[0] - line[i][0]) - Math.atan2(line[i][1] - p[1], line[i][0] - p[0])), grade = Math.abs(ups[i + 10] - ups[i - 10]) / RISE / 80, lat = (out[1] - line[i][1]) * u[0] - (out[0] - line[i][0]) * u[1];
       if (Math.sign(lat) !== fork[2]) continue;
@@ -258,7 +265,7 @@ for (const { file, via, on, forks: FORKS, ways } of BRANCHES) {
     }
     return best;
   });
-  const HALF = 11.65, from = mouths.map(m => line[m.i].map((v, k) => v + m.n[k] * HALF));
+  const HALF = 11.65, from = mouths.map((m, e) => parents[e].line[m.i].map((v, k) => v + m.n[k] * HALF));
   const curve = (p, n, q, t) => { const d = gap(p, q) * 0.42, P1 = p.map((v, k) => v + n[k] * d), P2 = q.map((v, k) => v - t[k] * d); return Array.from({ length: 41 }, (_, j) => { const w = j / 40; return p.map((v, k) => (1 - w) ** 3 * v + 3 * w * (1 - w) ** 2 * P1[k] + 3 * w * w * (1 - w) * P2[k] + w ** 3 * q[k]); }); };
   const way = (i, d) => { const l = gap(eased[i], eased[i + d * 3]); return eased[i + d * 3].map((v, k) => (v - eased[i][k]) / l); };
   const rough = [...curve(from[0], mouths[0].n, eased[i0], way(i0, 1)), ...eased.slice(i0 + 1, i1), ...curve(from[1], mouths[1].n, eased[i1], way(i1, -1)).reverse()];
@@ -270,13 +277,13 @@ for (const { file, via, on, forks: FORKS, ways } of BRANCHES) {
   // Single where it meets the other road
   const edge = 170 / (n * STEP), start = kinds[0][1], last = kinds.at(-1)[1];
   const mixed = [[0, 0], ...(start ? [[edge, 1]] : []), ...kinds.filter(([f], i) => i && f > edge && f < 1 - edge), ...(last ? [[1 - edge, 0]] : [])];
-  roads.push({ first, line: bent, ups: climbs(bent, mouths.map(m => ups[m.i])), kinds: mixed, numbers: changes(part.map(q => q.n)) });
-  mouths.forEach((m, e) => links.push({ s: (base + m.i) * STEP, side: m.side, end: (first + (e ? n : 0)) * STEP, out: e ? -1 : 1 }));
-  console.log('mouths', file, mouths.map(m => [(base + m.i) * STEP, m.side, round(m.grade, 3)]));
+  roads.push({ first, line: bent, ups: climbs(bent, mouths.map((m, e) => parents[e].ups[m.i])), kinds: mixed, numbers: changes(part.map(q => q.n)) });
+  mouths.forEach((m, e) => links.push({ s: (parents[e].first + m.i) * STEP, side: m.side, end: (first + (e ? n : 0)) * STEP, out: e ? -1 : 1 }));
+  console.log('mouths', file, mouths.map((m, e) => [(parents[e].first + m.i) * STEP, m.side, round(m.grade, 3)]));
 }
 const every = roads.flatMap(q => q.line), xs = every.map(p => p[0]), zs = every.map(p => p[1]);
-// Not past 39 degrees north, where a whole row of height tiles would begin for a strip that nobody reaches
-const x0 = Math.floor((lo(xs) - MARGIN) / CELL) * CELL, x1 = hi(xs) + MARGIN, z0 = Math.max(Math.floor((lo(zs) - MARGIN) / CELL), Math.ceil((toGame([0, 38.99])[1] + 60) / CELL)) * CELL, z1 = hi(zs) + MARGIN;
+// Not past 39 degrees north or 37 south, where a whole row of height tiles would begin for a strip that nobody reaches
+const x0 = Math.floor((lo(xs) - MARGIN) / CELL) * CELL, x1 = hi(xs) + MARGIN, z0 = Math.max(Math.floor((lo(zs) - MARGIN) / CELL), Math.ceil((toGame([0, 38.99])[1] + 60) / CELL)) * CELL, z1 = Math.min(hi(zs) + MARGIN, toGame([0, 37.001])[1] - 90);
 for (let lon = Math.floor(toReal(x0 - 50, 0)[0]); lon <= toReal(x1 + 90, 0)[0]; lon++) for (let lat = Math.floor(toReal(0, z1 + 90)[1]); lat <= toReal(0, z0 - 50)[1]; lat++) await needTile(lon + 0.5, lat + 0.5);
 
 // ---------- Land ----------
@@ -295,7 +302,7 @@ const spots = settled.filter(e => e.tags.name).map(e => {
   const p = toGame([e.lon, e.lat]);
   let s = 0, d = Infinity, on;
   // Where several roads meet in a town it belongs to the first of them
-  const reach = { city: 300, town: 150, village: 0 }[e.tags.place], own = roads.find(q => q.line.some(v => gap(p, v) < reach));
+  const reach = { city: 300, town: 240, village: 0 }[e.tags.place], own = roads.find(q => q.line.some(v => gap(p, v) < reach));
   for (const q of own ? [own] : roads) q.line.forEach((v, k) => { const g = gap(p, v); if (g < d) { d = g; s = (q.first + k) * STEP; on = q; } });
   return { name: upper(e.tags.name), size: { city: 3, town: 2, village: 1 }[e.tags.place], s, on, d, x: Math.round(p[0]), z: Math.round(p[1]) };
 });
@@ -303,7 +310,7 @@ const forks = links.flatMap(l => [l.s, l.end]), apart = (s, d) => forks.every(f 
 const places = [];
 for (const p of spots.filter(p => p.d < [0, 85, 260, 600][p.size] && (p.size > 1 || apart(p.s, 300))).sort((a, b) => b.size - a.size || a.d - b.d)) if (places.every(q => Math.abs(q.s - p.s) > (p.size > 1 ? 260 : 420))) places.push(p);
 // A branch that begins or ends in a town has it too
-for (const l of links) { const t = places.find(p => p.size > 1 && Math.abs(p.s - l.s) < 260); if (t) places.push({ ...t, s: l.end }); }
+for (const l of links) { const t = places.find(p => p.size > 1 && Math.abs(p.s - l.s) < (p.size > 2 ? 500 : 260)); if (t) places.push({ ...t, s: l.end }); }
 places.sort((a, b) => a.s - b.s);
 // Villages off the road, for the side roads
 const villages = [], inside = p => p.s > (p.on.first ? p.on.first * STEP + 500 : 1500) && p.s < (p.on.first + p.on.line.length) * STEP - 500;

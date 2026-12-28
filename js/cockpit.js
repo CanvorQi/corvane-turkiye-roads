@@ -22,6 +22,12 @@ export function seat(spec) {
   };
 }
 
+// The screen with the map, in the middle of the dash: built into newer cars, a device on a stand in the older ones
+export function screenOf(spec) {
+  const { dash, face } = seat(spec);
+  return { x0: -0.12, x1: 0.12, y0: dash, y1: dash + 0.12, z: face - 0.012 };
+}
+
 const sweep = k => (225 - 270 * clamp(k, 0, 1)) * Math.PI / 180;
 
 function disc(b, x, y, z, r, c, n = 14, tile = T.WHITE) {
@@ -123,9 +129,10 @@ export function cockpitMesh(spec, paint) {
   // ---------- Middle of the dash ----------
   box(b, -0.128, D - 0.25, F, 0.128, D - 0.096, F + 0.02, q.pad, T.SKIN);
   const z = F + 0.021;
-  if (q.screen) { // tablet on top, a row of buttons where the radio used to be
-    box(b, -0.115, D - 0.012, F - 0.03, 0.115, D + 0.092, F - 0.014, BLACK);
-    plate(b, -0.107, D - 0.004, 0.107, D + 0.085, F - 0.013, T.GLOW, SCREEN);
+  const m0 = screenOf(spec);
+  box(b, m0.x0 - 0.008, m0.y0 - 0.008, m0.z - 0.018, m0.x1 + 0.008, m0.y1 + 0.008, m0.z - 0.002, q.screen ? BLACK : [0.16, 0.16, 0.18]);
+  if (!q.screen) { box(b, -0.022, D - 0.012, m0.z - 0.05, 0.022, D + 0.05, m0.z - 0.018, BLACK); box(b, m0.x1 + 0.008, D + 0.07, m0.z - 0.012, m0.x1 + 0.012, D + 0.09, m0.z - 0.006, CHROME); }
+  if (q.screen) { // a row of buttons where the radio used to be
     for (let i = 0; i < 6; i++) { box(b, -0.1 + i * 0.034, D - 0.13, z - 0.002, -0.072 + i * 0.034, D - 0.112, z + 0.005, i === 2 ? [0.55, 0.1, 0.08] : [0.22, 0.22, 0.25]); }
   } else {
     box(b, -0.108, D - 0.158, z - 0.002, 0.108, D - 0.1, z + 0.006, BLACK);
@@ -251,14 +258,8 @@ export function moving(b, spec, state) {
   if (!on) { lamp(0.01, RED); lamp(0.03, AMBER); }
   if (state.held) lamp(0.05, RED);
 
-  // Radio, or the screen that swallowed it
-  if (q.screen) {
-    const zz = F - 0.012, top = D + 0.079;
-    write(b, state.clock, -0.075, top, zz, 0.0019, [0.95, 0.97, 1]); write(b, state.temp + ' C', 0.078, top, zz, 0.0019, [0.95, 0.97, 1]);
-    plate(b, -0.1, D + 0.058, 0.1, D + 0.0595, zz, T.GLOW, accent);
-    write(b, state.station.short, 0, D + 0.048, zz, 0.0036, state.station.id ? accent : [0.4, 0.44, 0.52]);
-    if (state.station.id) { write(b, state.station.at + ' FM', 0, D + 0.017, zz, 0.0018, [0.7, 0.75, 0.85]); bars(b, 0, D + 0.0, zz, state.time, accent); }
-  } else {
+  // Radio; in newer cars it is part of the screen, which the map draws
+  if (!q.screen) {
     const c = q.style === 'old' ? [0.75, 0.95, 0.35] : AMBER;
     write(b, state.station.id ? state.station.short : state.clock, 0, D - 0.1095, F + 0.0285, 0.0021, c);
     if (state.station.id) bars(b, 0, D - 0.1295, F + 0.0285, state.time, c.map(v => v * 0.7), 0.0028);

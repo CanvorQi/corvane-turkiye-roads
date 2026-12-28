@@ -1,7 +1,7 @@
 // Offline support. Online players always get the latest files; the cache is the fallback.
 // Paths are relative so the game works from any GitHub Pages sub-folder.
 const PREFIX = 'corvane-turkiye-';
-const CACHE = PREFIX + '0.8.0';
+const CACHE = PREFIX + '1.0.0';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest', 'icon.svg', 'img/bihune.png',
   'js/audio.js', 'js/cars.js', 'js/cockpit.js', 'js/fleet.js', 'js/font.js', 'js/gl.js', 'js/hud.js', 'js/input.js', 'js/intro.js', 'js/layout.js', 'js/main.js', 'js/mapdata.js', 'js/models.js', 'js/music.js', 'js/physics.js', 'js/radio.js', 'js/rng.js', 'js/route.js', 'js/scenery.js', 'js/settings.js', 'js/signs.js', 'js/sky.js', 'js/textures.js', 'js/traffic.js', 'js/world.js',

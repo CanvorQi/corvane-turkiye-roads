@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CARS } from '../js/cars.js';
-import { cockpitMesh, moving, steeringMesh, turned } from '../js/cockpit.js';
+import { cockpitMesh, moving, screenOf, seat, steeringMesh, turned } from '../js/cockpit.js';
 import { lock, makeCar } from '../js/physics.js';
 import { STATIONS } from '../js/radio.js';
 
@@ -11,6 +11,17 @@ test('the steering wheel turns in step with the front wheels', () => {
     for (const kmh of [0, 30, 60, 90, 120]) for (const steer of [-1, 0.2, 1]) assert.ok(Math.abs(turned(at(steer, kmh)) / (steer * lock(spec, kmh / 3.6)) - 5) < 1e-9);
     assert.ok(deg(at(1, 0)) > 120, 'parking');
     assert.ok(deg(at(1, 90)) < 40, 'open road');
+  }
+});
+
+test('the driver sees the whole map in the dash, past the wheel and below the road', () => {
+  for (const spec of Object.values(CARS)) {
+    const s = seat(spec), m = screenOf(spec), [wx, wy, wz] = s.wheel, r = 0.21;
+    assert.ok(m.y1 < s.y - 0.06, spec.name + ': hides the road');
+    for (const x of [m.x0, m.x1]) for (const y of [m.y0, m.y1]) {
+      const k = (s.z - wz) / (s.z - m.z), u = s.x + (x - s.x) * k, v = s.y + (y - s.y) * k;
+      assert.ok(Math.hypot(u - wx, v - wy) > r, `${spec.name}: the wheel covers the corner ${x} ${y.toFixed(2)}`);
+    }
   }
 });
 

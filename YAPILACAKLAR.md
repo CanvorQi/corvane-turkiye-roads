@@ -1,12 +1,12 @@
 # Corvane: Türkiye Roads - Yapılacaklar
 
-Son güncelleme: 28 Aralık 2026, sürüm 0.8
+Son güncelleme: 28 Aralık 2026, sürüm 1.0
 
 ## Değişmeyen kararlar
 
 - Sakin uzun yol oyunu. Polis, görev, süre, para, yakıt, ceza ve hasar yok.
 - Ana yol: İzmir → Isparta → Eğirdir, eski devlet yolu üzerinden (Selçuk, Aydın, Nazilli, Denizli, Çardak, Dinar, Keçiborlu). Öbür yollar buna halka olarak bağlanır.
-- Ölçek: yatay 1:10, dikey 1:3. Sol altta radar durur, M tam haritayı açar; rakım gösterilmez.
+- Ölçek: yatay 1:10, dikey 1:3. Sol altta radar durur, sürücü gözünde harita arabanın ekranındadır, M tam haritayı açar; rakım gösterilmez.
 - Bütün arabalar baştan açık. Vites türü (manuel/otomatik) modele bağlı.
 - Marka ve logolar kurgusal; gerçekleri izin ister.
 - Yol, rakım ve tabela bilgisi gerçek kaynaklardan alınır.
@@ -71,6 +71,7 @@ Son güncelleme: 28 Aralık 2026, sürüm 0.8
 - [x] Radyo: beş istasyon
 - [x] Sekiz arabaya ayrı, ayrıntılı iç mekân
 - [x] Sinyal, dörtlü, selektör, uzun far, korna, silecek, kontak
+- [x] Sürücü gözünde harita arabanın orta ekranında
 - [ ] Radyoyu, kornayı ve yağmur sesini dinleyerek onayla
 - [ ] Telefona selektör, uzun far ve kontak düğmesi (şimdilik yalnız klavyede)
 - [ ] İstasyon adlarına yayından önce resmî kayıtlardan bak
@@ -87,6 +88,13 @@ Son güncelleme: 28 Aralık 2026, sürüm 0.8
 - [x] Sandıklı → Şuhut ilçe yolu
 - [x] Karahisar Kalesi, Sandıklı kaplıcası, mermer ocağı, haşhaş tarlaları, kiraz bahçeleri
 - [ ] Afyon halkasını oynayarak onayla
+- [x] Konya halkası: Afyonkarahisar → Akşehir → Ilgın → Konya → Beyşehir → Şarkikaraağaç → Gelendost → Eğirdir
+- [x] Mevlana, Konya tramvayı, Nasreddin Hoca heykeli, Beyşehir Taş Köprü, silolar, buğday tarlaları
+- [x] Yol birleşimleri: yuvarlak köşeler, kesintisiz asfalt, dur çizgisi, yuvarlatılmış refüj uçları ("Sandıklı'ya dönerken sorun var" geri bildirimi)
+- [x] Konya halkasını ve yeni kavşakları oynayarak onayla
+- [x] Karaman halkası: Konya → Çumra → Arıkören → Kılbasan → Karaman → Güneysınır → Bozkır → Seydişehir → Beyşehir
+- [x] Çatalhöyük, Binbirkilise, Karaman Kalesi, Seydişehir alüminyum fabrikası, elma bahçeleri, Bozkır bağları
+- [ ] Karaman halkasını oynayarak onayla
 - [ ] Halka 1: Kuşadası, Söke, Ortaklar
 - [ ] Halka 2: Çine, Muğla, Tavas
 - [ ] Kavşakları ve Burdur yolunu oynayarak onayla
