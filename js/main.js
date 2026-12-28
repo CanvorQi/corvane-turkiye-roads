@@ -16,11 +16,13 @@ import { PIXELS, loadSettings, settingsItems } from './settings.js';
 import { HEADS, LAMPS } from './signs.js';
 import { LEVELS, Traffic, asSeen, phase } from './traffic.js';
 import { vehicle } from './fleet.js';
+import { nextTurn, wayTo } from './route.js';
 
-export const VERSION = '0.5.3';
-const { CHUNK, JUNCTIONS, LENGTH, SIDES, STEP, TOWNS, road } = world;
-// Where a drive can begin
-const STARTS = ['İZMİR', 'SELÇUK', 'AYDIN', 'NAZİLLİ', 'DENİZLİ', 'ÇARDAK', 'DİNAR', 'KEÇİBORLU', 'ISPARTA'];
+export const VERSION = '0.6';
+const { CHUNK, JUNCTIONS, SIDES, STEP, TOWNS, road } = world;
+// Where a drive can begin and end
+const STARTS = ['İZMİR', 'SELÇUK', 'AYDIN', 'NAZİLLİ', 'DENİZLİ', 'ÇARDAK', 'DİNAR', 'KEÇİBORLU', 'ISPARTA', 'EĞİRDİR', 'BURDUR', 'ÇELTİKÇİ', 'AĞLASUN'];
+const townOf = name => TOWNS.find(t => t.name === name);
 const FOV = 0.95, HEAD = -0.12, CHASE = 0, COCKPIT = 1, HOOD = 2;
 const SAVE = 'corvane-turkiye';
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -41,7 +43,7 @@ const land = { ...world, surface(x, z) { const s = world.surface(x, z); return {
 function load() {
   let s = {};
   try { s = JSON.parse(localStorage.getItem(SAVE)) || {}; } catch { /* private mode or damaged save */ }
-  return { car: CARS[s.car] ? s.car : 'lodos', paint: PAINT[s.paint] ? s.paint : 0, from: STARTS.includes(s.from) ? s.from : STARTS[0], hour: HOURS[s.hour] ? s.hour : 2, weather: WEATHERS[s.weather] ? s.weather : 0, station: STATIONS[s.station] ? s.station : 1 };
+  return { car: CARS[s.car] ? s.car : 'lodos', paint: PAINT[s.paint] ? s.paint : 0, from: STARTS.includes(s.from) ? s.from : STARTS[0], to: STARTS.includes(s.to) && s.to !== s.from ? s.to : s.from === 'ISPARTA' ? STARTS[0] : 'ISPARTA', hour: HOURS[s.hour] ? s.hour : 2, weather: WEATHERS[s.weather] ? s.weather : 0, station: STATIONS[s.station] ? s.station : 1 };
 }
 function store() { try { localStorage.setItem(SAVE, JSON.stringify(save)); } catch { /* not kept */ } }
 
@@ -65,11 +67,11 @@ function title(pick = 0) {
   onRoad = false; // whether the menus were opened from a drive
   today();
   fit();
-  const ends = [STARTS[0], STARTS.at(-1)];
+  const pick2 = (key, other, d) => { do save[key] = STARTS[(STARTS.indexOf(save[key]) + d + STARTS.length) % STARTS.length]; while (save[key] === save[other]); store(); fit(); };
   show('title', [
     { label: 'YOLA ÇIK', act: start },
-    { label: 'BAŞLANGIÇ', value: () => save.from, adj: d => { save.from = STARTS[(STARTS.indexOf(save.from) + d + STARTS.length) % STARTS.length]; store(); fit(); } },
-    { label: 'VARIŞ', value: () => (dir > 0 ? ends[1] : ends[0]), adj: () => { dir = -dir; fit(); } },
+    { label: 'BAŞLANGIÇ', value: () => save.from, adj: d => pick2('from', 'to', d) },
+    { label: 'VARIŞ', value: () => save.to, adj: d => pick2('to', 'from', d) },
     { label: 'SAAT', value: () => showHour(HOURS[save.hour]), adj: d => { save.hour = (save.hour + d + HOURS.length) % HOURS.length; store(); today(); } },
     { label: 'HAVA', value: () => WEATHERS[save.weather], adj: d => { save.weather = (save.weather + d + WEATHERS.length) % WEATHERS.length; store(); today(); } },
     { label: 'GARAJ', act: garage },
@@ -102,19 +104,30 @@ function closeMap() { audio.beep([440], 0.05); leaveMap(); }
 
 function fit() {
   car = makeCar(CARS[save.car]);
-  // The far ends only lead one way
-  if (save.from === STARTS[0]) dir = 1; else if (save.from === STARTS.at(-1)) dir = -1;
-  const s = clamp(TOWNS.find(t => t.name === save.from).s + 24, 70, LENGTH - 60), p = world.point(s, world.lane(s, dir));
+  const run = world.runOf(townOf(save.from).s), s = clamp(townOf(save.from).s + 24, run.from + 70, run.to - 60);
+  plan(s);
+  whole = way.long; dir = Math.sign(way.legs[0].to - s) || 1;
+  const p = world.point(s, world.lane(s, dir));
   place(car, world, p.x, p.z, world.heading(s, dir));
   at = world.project(car.x, car.z);
   traffic.clear();
   cam.swing = 0; cam.dist = null; cam.follow = car.h;
 }
+// The way still to go, found anew as the car moves on, wherever the driver has turned off
+let way = null, whole = 1, planned = 0, told = null, there = false;
+function plan(s) { way = wayTo(s, townOf(save.to).s); planned = 0; }
+function guide(dt) {
+  if ((planned += dt) > 0.4) plan(at.s);
+  const turn = nextTurn(way);
+  if (turn && turn.d < 420 && told !== turn.fork) { told = turn.fork; say('KAVŞAKTA ' + (turn.turn > 0 ? 'SAĞA: ' : 'SOLA: ') + save.to); }
+  if (!turn || turn.d > 700) told = null;
+  if (!there && world.townAt(at.s)?.name === save.to && way.long < 160) { there = true; say('VARIŞ: ' + save.to + '. HOŞ GELDİN'); }
+}
 function start() {
   input.manual = car.spec.box === 'manual';
   document.body.classList.toggle('manual', input.manual);
   notices = []; place0 = null; arrival = null; onRoad = true;
-  signal = 0; hazard = false; high = false; running = true;
+  signal = 0; hazard = false; high = false; running = true; told = null; there = false;
   today();
   traffic.clear(); traffic.populate(at.s, true);
   show('drive');
@@ -161,7 +174,7 @@ let rim = 0; // angle of the steering wheel
 
 // Back in the right-hand lane at the nearest point, facing the way we were going
 function recover() {
-  const { s } = world.closest(car.x, car.z), t = clamp(s, 20, LENGTH - 20), way = Math.cos(wrap(car.h - world.heading(t))) >= 0 ? 1 : -1, p = world.point(t, world.lane(t, way));
+  const { s } = world.closest(car.x, car.z), run = world.runOf(s), t = clamp(s, run.from + 20, run.to - 20), way = Math.cos(wrap(car.h - world.heading(t))) >= 0 ? 1 : -1, p = world.point(t, world.lane(t, way));
   place(car, world, p.x, p.z, world.heading(t, way));
   dir = way;
   traffic.cars = traffic.cars.filter(c => Math.abs(c.s - t) > 25);
@@ -284,11 +297,13 @@ function stream(budget) {
   seek(near, look.near, 1, 0);
   seek(far, look.far, 5, 250);
   const strips = (list, middle, make) => list.forEach((q, k) => {
-    const p = middle(k), d = Math.hypot(p.x - cam.x, p.z - cam.z);
+    const p = middle(k);
+    if (!p) return;
+    const d = Math.hypot(p.x - cam.x, p.z - cam.z);
     if (!q && d < look.far) wanted.push([d - 200, () => { list[k] = { x: p.x, z: p.z, mesh: r.mesh(make(k)) }; }]);
     if (q && d > look.far + CHUNK * 2) { r.free(q.mesh); list[k] = null; }
   });
-  strips(roads, k => road[Math.min(world.N - 1, k * SPAN + SPAN / 2)], roadPiece);
+  strips(roads, k => road[k * SPAN + SPAN / 2] || road[k * SPAN], roadPiece);
   strips(sides, k => SIDES[k].pts[SIDES[k].pts.length >> 1], k => sideRoad(SIDES[k]));
   wanted.sort((a, b) => a[0] - b[0]);
   for (const [, build] of wanted) { build(); if (performance.now() - t0 > budget) break; }
@@ -378,11 +393,10 @@ function others(eye, look, seen) {
 function scene(eye, fov, rect = null) {
   const [w, h] = rect ? rect.slice(2) : [view.width, view.height], look = PIXELS[settings.pixels], tan = Math.tan(fov / 2), lens = perspective(fov, w / h, 0.35, 5200);
   if (rect) lens[0] *= -1;
-  const vp = mul(lens, camera(eye.x, eye.y, eye.z, eye.h, eye.pitch)), fx = Math.sin(eye.h), fz = -Math.cos(eye.h), spread = Math.tan(fov / 2) * w / h * 1.1 + 0.05;
+  const vp = mul(lens, camera(0, 0, 0, eye.h, eye.pitch)), fx = Math.sin(eye.h), fz = -Math.cos(eye.h), spread = Math.tan(fov / 2) * w / h * 1.1 + 0.05;
   r.begin(vp, [eye.x, eye.y, eye.z], sky, shine(eye), [eye.h, eye.pitch, tan * w / h * (rect ? -1 : 1), tan], rect);
   const seen = (o, size) => { const dx = o.x - eye.x, dz = o.z - eye.z, along = dx * fx + dz * fz; return along > -size && Math.abs(dx * fz - dz * fx) < (Math.max(0, along) + size) * spread + size; };
-  let model = IDENTITY;
-  const draw = o => { r.draw(o.mesh, model); model = null; };
+  const draw = o => r.draw(o.mesh);
   for (const [k, c] of near) if (seen(c, 125)) draw(c);
   for (const [k, c] of far) if (!near.has(k) && seen(c, 125)) draw(c);
   for (const q of roads) if (q && seen(q, 100)) draw(q);
@@ -466,7 +480,7 @@ function advance(dt, controls) {
   // Past either end, or far out in the fields
   const away = world.project(car.x, car.z) ? 0 : world.closest(car.x, car.z).d;
   if (away > 500) { recover(); say('YOLA GERİ DÖNDÜN'); } else if (away > 150 && quiet() && !world.sideAt(car.x, car.z) && !SIDES.some(q => Math.hypot(q.pts.at(-1).x - car.x, q.pts.at(-1).z - car.z) < 150)) say(input.touch ? 'YOLA DÖNMEK İÇİN: YOL' : 'YOLA DÖNMEK İÇİN: R');
-  if (quiet() && (dir > 0 && at.s > LENGTH - 25 || dir < 0 && at.s < 25)) say(dir > 0 ? 'ISPARTA: YOLUN SONU, HOŞ GELDİN' : 'İZMİR: YOLUN SONU, HOŞ GELDİN');
+  if (quiet() && (dir > 0 && Math.abs(at.s - world.LENGTH) < 25 || dir < 0 && at.s < 25)) say(dir > 0 ? 'EĞİRDİR: YOLUN SONU' : 'İZMİR: YOLUN SONU');
 }
 
 // The sign with the name of the place, once on the way in
@@ -476,6 +490,7 @@ function arrive(dt) {
   if (!t) place0 = null;
   if (arrival && (arrival.t -= dt) <= 0) arrival = null;
 }
+const ahead = () => { const t = nextTurn(way); return t && t.d < 420 ? { ...t, name: world.goals(...(world.runOf(way.legs[1].from).id ? [t.fork.end, t.fork.out] : [t.fork.s, Math.sign(way.legs[1].to - way.legs[1].from) || 1]))[0]?.name || save.to } : null; };
 // How strongly another car sweeps past, for the sound of it
 function rush() {
   let k = 0;
@@ -490,7 +505,7 @@ function frame(now) {
   const dt = clamp((now - last) / 1000 || 0.016, 0.001, 0.05);
   last = now; clock += dt;
   input.poll();
-  if (state === 'drive') { advance(dt, input.drive()); arrive(dt); }
+  if (state === 'drive') { advance(dt, input.drive()); arrive(dt); guide(dt); }
   notices = notices.filter(n => (n.t -= dt) > 0);
   render(dt, 5);
 }
@@ -509,9 +524,9 @@ function render(dt, budget) {
   else if (state === 'intro') { if (intro.draw(hud, dt)) title(); }
   else if (state === 'title') hud.title(items, selected, input.touch, VERSION);
   else if (state === 'garage') hud.garage(car.spec, items, selected);
-  else if (state === 'map') hud.fullMap(car, at, input.touch);
+  else if (state === 'map') hud.fullMap(car, at, input.touch, { name: save.to, way, whole });
   else if (panel) hud.panel(panel, items, selected);
-  else hud.drive({ car, at, dir, cars: traffic.all(), notices, arrival, clock, inside: cam.view === COCKPIT, when: showHour(hour) + '  ' + weather.temperature(hour, car.y) + ' C', blink: blinks(), beams: beams(), running });
+  else hud.drive({ car, at, dir, cars: traffic.all(), notices, arrival, clock, inside: cam.view === COCKPIT, when: showHour(hour) + '  ' + weather.temperature(hour, car.y) + ' C', blink: blinks(), beams: beams(), running, turn: ahead() });
   audio.update(state === 'drive' ? car : null, inMenu() ? 'menu' : null, state === 'drive' ? rush() : 0, { station: onRoad ? STATIONS[save.station].id : null, rain: onRoad ? weather.rain * (1 - weather.snowAt(car.y)) : 0, inside: cam.view === COCKPIT, running, horn: state === 'drive' && (input.held('KeyH') || input.pressed('horn')) });
 }
 
@@ -522,7 +537,7 @@ try {
   applySettings();
   addEventListener('resize', resize);
   requestAnimationFrame(frame);
-  if (location.hash.startsWith('#debug')) window.game = { get car() { return car; }, get at() { return at; }, get state() { return state; }, cam, near, far, roads, sides, world, press, advance, render, place, hud, traffic, settings, applySettings, title, start, save, weather, set hour(v) { hour = v; }, get hour() { return hour; }, get gear() { return { signal, hazard, high, running, beams: beams(), wipe }; }, get items() { return items.map(i => i.label); } };
+  if (location.hash.startsWith('#debug')) window.game = { get car() { return car; }, get at() { return at; }, get way() { return way; }, get state() { return state; }, cam, near, far, roads, sides, world, press, advance, render, place, hud, traffic, settings, applySettings, title, start, save, weather, set hour(v) { hour = v; }, get hour() { return hour; }, get gear() { return { signal, hazard, high, running, beams: beams(), wipe }; }, get items() { return items.map(i => i.label); } };
 } catch (e) {
   console.error(e);
   document.getElementById('error').hidden = false;

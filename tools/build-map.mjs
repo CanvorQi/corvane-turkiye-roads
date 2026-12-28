@@ -10,9 +10,13 @@ const SCALE = 10, RISE = 3;                       // the world is this many time
 const CELL = 40;                                  // metres in the game between two heights of the land
 const STEP = 4;                                   // and between two points of the road
 const MARGIN = 2600;                              // land kept around the road
+const PAD = 500;                                  // empty points between two roads, so that no distance along one ever reaches the other
 // The old state road from Izmir to Isparta, not the motorway
 const VIA = [[27.1290, 38.4060], [27.1330, 38.3000], [27.3500, 38.1800], [27.3720, 37.9100], [27.6200, 37.8640], [27.9500, 37.8720], [28.2000, 37.9000], [28.6000, 37.9280],
   [28.9230, 37.9260], [29.0500, 37.8000], [29.2600, 37.8060], [29.5000, 37.8250], [29.8000, 37.8650], [30.0200, 38.0250], [30.2600, 37.9700], [30.5537, 37.7648]];
+// It goes on to Egirdir; the road by Burdur, Celtikci and Aglasun leaves it after Keciborlu and comes back at Isparta
+const EAST = [[30.5537, 37.7648], [30.8480, 37.8740]], LOOP = [[30.2600, 37.9700], [30.3050, 37.7300], [30.4826, 37.5338], [30.5332, 37.6497], [30.5537, 37.7648]];
+const FORKS = [[30.4235, 37.8875, 1], [30.5640, 37.7790, 1]]; // and the side of the main road, going east
 const SIGHTS = { castle: [27.3678, 37.9526], efes: [27.3417, 37.9396], pamukkale: [29.1230, 37.9250] };
 
 const LON0 = 28.85, LAT0 = 38.05;
@@ -115,12 +119,15 @@ function smooth(list, sigma) {
 }
 
 // ---------- Road ----------
-const ways = (await json('roads.json', overpass('way[highway~"^(trunk|primary|secondary)$"][ref~"D ?-?(550|320|525|625|650|685|330|585)"](37.7,27.0,38.45,30.62);out tags geom;'))).elements;
-const settled = (await json('places.json', overpass('node[place~"^(city|town|village)$"](37.6,27.0,38.5,30.7);out;'))).elements;
-const pieces = [];
-for (const y of ways) for (let k = 1; k < y.geometry.length; k++) { const a = y.geometry[k - 1], b = y.geometry[k]; pieces.push({ a: toGame([a.lon, a.lat]), b: toGame([b.lon, b.lat]), divided: y.tags.oneway === 'yes' }); }
+const old = (await json('roads.json', overpass('way[highway~"^(trunk|primary|secondary)$"][ref~"D ?-?(550|320|525|625|650|685|330|585)"](37.7,27.0,38.45,30.62);out tags geom;'))).elements;
+const lakes = (await json('roads-lakes.json', overpass('way[highway~"^(trunk|primary|secondary)$"][ref~"D ?-?[0-9]{3}"](37.55,30.05,38.10,31.05);out tags geom;'))).elements;
+const settled = [...new Map([
+  ...(await json('places.json', overpass('node[place~"^(city|town|village)$"](37.6,27.0,38.5,30.7);out;'))).elements,
+  ...(await json('places-lakes.json', overpass('node[place~"^(city|town|village)$"](37.5,30.0,38.2,31.1);out;'))).elements,
+].map(e => [e.id, e])).values()];
+const cutUp = ways => ways.flatMap(y => y.geometry.slice(1).map((b, k) => ({ a: toGame([y.geometry[k].lon, y.geometry[k].lat]), b: toGame([b.lon, b.lat]), divided: y.tags.oneway === 'yes' })));
 // Waypoints sit on the carriageway that heads the right way, or the router would turn round to reach them
-const via = VIA.map((p, i) => {
+const pieces = cutUp(old), via = VIA.map((p, i) => {
   if (!i || i === VIA.length - 1) return p;
   const q = toGame(p), n = toGame(VIA[i + 1]), l = toGame(VIA[i - 1]);
   let best, d2 = Infinity;
@@ -131,48 +138,125 @@ const via = VIA.map((p, i) => {
   }
   return toReal(...best).map(v => round(v, 6));
 });
-const { routes: [route] } = await json('route.json', async () => (await fetch(`https://router.project-osrm.org/route/v1/driving/${via.join(';')}?overview=full&geometries=geojson&steps=true&continue_straight=true`)).text());
-
-const raw = resample(route.geometry.coordinates.map(toGame), STEP);
-// Divided or not, from the nearest mapped road; streets without a number are city boulevards
+const asked = async (name, pts) => (await json(name, async () => (await fetch(`https://router.project-osrm.org/route/v1/driving/${pts.join(';')}?overview=full&geometries=geojson&steps=true&continue_straight=true`)).text())).routes[0];
+const [west, east, loop] = [await asked('route.json', via), await asked('route-egirdir.json', EAST), await asked('route-burdur.json', LOOP)];
+pieces.push(...cutUp(lakes));
 const grid = new Map(), cell = v => Math.floor(v / 20);
 for (const p of pieces) for (let t = 0; t <= 1; t += 0.25) { const k = cell(p.a[0] + (p.b[0] - p.a[0]) * t) + ',' + cell(p.a[1] + (p.b[1] - p.a[1]) * t); if (!grid.has(k)) grid.set(k, new Set()); grid.get(k).add(p); }
 const away = ([x, z], { a, b }) => { const u = [b[0] - a[0], b[1] - a[1]], t = Math.max(0, Math.min(1, ((x - a[0]) * u[0] + (z - a[1]) * u[1]) / (u[0] ** 2 + u[1] ** 2 || 1))); return Math.hypot(a[0] + u[0] * t - x, a[1] + u[1] * t - z); };
-const wide = raw.map(p => {
-  let best = 1, d = 3;
-  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of grid.get((cell(p[0]) + i) + ',' + (cell(p[1]) + j)) || []) { const e = away(p, q); if (e < d) { d = e; best = q.divided ? 1 : 0; } }
-  return best;
-});
-let runs = [];
-wide.map((_, i) => { let s = 0, n = 0; for (let k = Math.max(0, i - 25); k <= Math.min(wide.length - 1, i + 25); k++) { s += wide[k]; n++; } return s / n > 0.5 ? 1 : 0; })
-  .forEach((v, i) => { if (!runs.length || runs.at(-1)[1] !== v) runs.push([i / raw.length, v]); });
-for (let short; (short = runs.findIndex((q, i) => i && ((runs[i + 1]?.[0] ?? 1) - q[0]) * raw.length * STEP < 240)) > 0;) { runs.splice(short, 1); runs = runs.filter((q, i) => !i || q[1] !== runs[i - 1][1]); }
+const lo = a => a.reduce((p, q) => Math.min(p, q)), hi = a => a.reduce((p, q) => Math.max(p, q));
 
-// Road numbers, [share of the way, number]; short links and unnumbered streets keep the number before them
-const numbers = [];
-{
-  const legs = [];
+// Points of a real route in the game, each with the number of the state road it runs on (0 for a street without one)
+function traced(routes) {
+  const steps = routes.flatMap(r => r.legs.flatMap(l => l.steps)), whole = steps.reduce((d, q) => d + q.distance, 0), legs = [];
   let gone = 0;
-  for (const q of route.legs.flatMap(l => l.steps)) { const n = +(q.ref || '').match(/D ?-?(\d{3})/)?.[1] || 0; if (legs.at(-1)?.n === n) legs.at(-1).d += q.distance; else legs.push({ n, d: q.distance, from: gone }); gone += q.distance; }
-  for (const { n, d, from } of legs) if (n && d > 1500 && numbers.at(-1)?.[1] !== n) numbers.push([numbers.length ? from / gone : 0, n]);
+  for (const q of steps) { const n = +(q.ref || '').match(/D ?-?(\d{3})/)?.[1] || 0; if (legs.at(-1)?.n === n) legs.at(-1).d += q.distance; else legs.push({ n, d: q.distance, from: gone }); gone += q.distance; }
+  const pts = resample(routes.flatMap(r => r.geometry.coordinates).map(toGame), STEP);
+  return pts.map((p, i) => ({ p, n: legs.findLast(l => l.d > 1500 && l.n && l.from <= i / pts.length * whole)?.n || legs.find(l => l.n && l.d > 1500).n }));
+}
+// A detour into a town and back over the same street is left out
+function direct(list) {
+  for (let i = 0; i < list.length; i++) for (let k = Math.min(list.length - 1, i + 260); k > i + 12; k--) if (gap(list[i].p, list[k].p) < 5) { list.splice(i + 1, k - i - 1); break; }
+  return list;
+}
+// Divided or not, from the nearest mapped road; streets without a number are city boulevards. [share of the way, 1 or 0]
+function widths(pts) {
+  const wide = pts.map(p => {
+    let best = 1, d = 3;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of grid.get((cell(p[0]) + i) + ',' + (cell(p[1]) + j)) || []) { const e = away(p, q); if (e < d) { d = e; best = q.divided ? 1 : 0; } }
+    return best;
+  });
+  let runs = [];
+  wide.map((_, i) => { let s = 0, n = 0; for (let k = Math.max(0, i - 25); k <= Math.min(wide.length - 1, i + 25); k++) { s += wide[k]; n++; } return s / n > 0.5 ? 1 : 0; })
+    .forEach((v, i) => { if (!runs.length || runs.at(-1)[1] !== v) runs.push([i / wide.length, v]); });
+  for (let short; (short = runs.findIndex((q, i) => i && ((runs[i + 1]?.[0] ?? 1) - q[0]) * wide.length * STEP < 240)) > 0;) { runs.splice(short, 1); runs = runs.filter((q, i) => !i || q[1] !== runs[i - 1][1]); }
+  return runs;
+}
+const changes = list => list.reduce((out, v, i) => (out.length && out.at(-1)[1] === v ? out : [...out, [i / list.length, v]]), []);
+
+async function heightsFor(line) {
+  const at = line.map(p => toReal(...p));
+  for (const [lon, lat] of at) for (const u of [-0.01, 0.01]) await needTile(lon + u, lat + u);
+}
+const mean = (x, z, r) => { let s = 0; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) s += height(...toReal(x + i * r / 2, z + j * r / 2)); return s / 25; };
+// Heights along a line. The passes come out steeper than any road, so they are cut and filled until a car can climb them
+function climbs(line, ends) {
+  const n = line.length;
+  let ups = smooth(line.map(([x, z]) => [mean(x, z, 10)]), 24).map(p => p[0]);
+  const pin = () => ends?.forEach((h, e) => { const d = h - ups[e ? n - 1 : 0]; for (let i = 0; i < 110; i++) { const t = Math.max(0, (i - 5) / 105); ups[e ? n - 1 - i : i] += d * (1 - t * t * (3 - 2 * t)); } });
+  for (let round = 0; round < 60; round++) {
+    pin();
+    const hard = ups.map((_, i) => [Math.abs(ups[Math.min(n - 1, i + 5)] - ups[Math.max(0, i - 5)]) / RISE / (10 * STEP) > 0.115 ? 1 : 0]);
+    if (!hard.some(q => q[0])) break;
+    const where = smooth(hard, 40), calm = smooth(ups.map(v => [v]), 30);
+    ups = ups.map((v, i) => v + (calm[i][0] - v) * Math.max(0, Math.min(1, where[i][0] * 3)));
+  }
+  pin();
+  // Level where it meets the other road, once only
+  ends?.forEach((h, e) => { for (let i = 0; i < 50; i++) { const t = Math.max(0, (i - 4) / 46), k = e ? n - 1 - i : i; ups[k] = h + (ups[k] - h) * t * t * (3 - 2 * t); } });
+  return ups;
+}
+
+// Eases the bends that are still too tight for a car, a little at a time and with long run-ins, and only those
+function loosen(line) {
+  const tight = () => line.map((p, i) => { const a = line[i - 5], b = line[i + 5]; if (!a || !b) return [0]; const t = Math.atan2(b[1] - p[1], b[0] - p[0]) - Math.atan2(p[1] - a[1], p[0] - a[0]); return [5 * STEP / Math.abs(Math.atan2(Math.sin(t), Math.cos(t))) < 82 ? 1 : 0]; });
+  for (let round = 0; round < 80; round++) {
+    const hard = tight();
+    if (!hard.some(q => q[0])) break;
+    const where = smooth(hard, 34), calm = smooth(line, 7);
+    line = resample(line.map((p, i) => { const k = Math.min(1, where[i][0] * 5); return p.map((v, n) => v + (calm[i][n] - v) * k); }), STEP);
+  }
+  return line;
 }
 
 // Shrinking the map tightens every bend tenfold, so the line is eased until a car can follow it at speed
-const line = resample(smooth(raw, 16), STEP), N = line.length;
-const xs = line.map(p => p[0]), zs = line.map(p => p[1]);
-const lo = a => a.reduce((p, q) => Math.min(p, q)), hi = a => a.reduce((p, q) => Math.max(p, q));
+const main = direct(traced([west, east])), line = resample(loosen(smooth(main.map(q => q.p), 16)), STEP), N = line.length;
+await heightsFor(line);
+const ups = climbs(line);
+const roads = [{ first: 0, line, ups, kinds: widths(main.map(q => q.p)), numbers: changes(main.map(q => q.n)) }];
+
+// The road by Burdur meets the main one at right angles, where that is level and straight
+const links = [];
+{
+  const all = direct(traced([loop])), nearest = p => all.reduce((b, q, i) => (gap(q.p, p) < gap(all[b].p, p) ? i : b), 0), [a, b] = FORKS.map(q => nearest(toGame(q)));
+  let part = all.slice(a, b + 1);
+  const eased = loosen(smooth(part.map(q => q.p), 16)), clear = p => lo(line.map(q => gap(p, q)));
+  let i0 = 0, i1 = eased.length - 1;
+  while (clear(eased[i0]) < 210) i0++;
+  while (clear(eased[i1]) < 170) i1--;
+  const share = part.length / eased.length;
+  part = part.slice(Math.round(i0 * share), Math.round(i1 * share) + 1);
+  const mouths = [[FORKS[0], eased[i0]], [FORKS[1], eased[i1]]].map(([fork, out]) => {
+    const c = toGame(fork), mid = line.reduce((b, q, i) => (gap(q, c) < gap(line[b], c) ? i : b), 0);
+    let best, cost = Infinity;
+    for (let i = mid - 70; i <= mid + 70; i++) {
+      const p = line[i - 12], q = line[i + 12], u = [(line[i + 1][0] - line[i - 1][0]) / 2 / STEP, (line[i + 1][1] - line[i - 1][1]) / 2 / STEP];
+      const turn = Math.abs(Math.atan2(q[1] - line[i][1], q[0] - line[i][0]) - Math.atan2(line[i][1] - p[1], line[i][0] - p[0])), grade = Math.abs(ups[i + 10] - ups[i - 10]) / RISE / 80, lat = (out[1] - line[i][1]) * u[0] - (out[0] - line[i][0]) * u[1];
+      if (Math.sign(lat) !== fork[2]) continue;
+      const v = grade * 60 + Math.sin(turn / 2) * 8 + Math.abs(i - mid) / 60 + Math.abs((out[0] - line[i][0]) * u[0] + (out[1] - line[i][1]) * u[1]) / 150;
+      if (v < cost) { cost = v; best = { i, side: Math.sign(lat), n: [-u[1] * Math.sign(lat), u[0] * Math.sign(lat)], grade }; }
+    }
+    return best;
+  });
+  const HALF = 11.65, from = mouths.map(m => line[m.i].map((v, k) => v + m.n[k] * HALF));
+  const curve = (p, n, q, t) => { const d = gap(p, q) * 0.42, P1 = p.map((v, k) => v + n[k] * d), P2 = q.map((v, k) => v - t[k] * d); return Array.from({ length: 41 }, (_, j) => { const w = j / 40; return p.map((v, k) => (1 - w) ** 3 * v + 3 * w * (1 - w) ** 2 * P1[k] + 3 * w * w * (1 - w) * P2[k] + w ** 3 * q[k]); }); };
+  const way = (i, d) => { const l = gap(eased[i], eased[i + d * 3]); return eased[i + d * 3].map((v, k) => (v - eased[i][k]) / l); };
+  const rough = [...curve(from[0], mouths[0].n, eased[i0], way(i0, 1)), ...eased.slice(i0 + 1, i1), ...curve(from[1], mouths[1].n, eased[i1], way(i1, -1)).reverse()];
+  let long = 0; for (let i = 1; i < rough.length; i++) long += gap(rough[i - 1], rough[i]);
+  const n = Math.round(long / STEP), bent = resample(rough, long / n * 0.999999).slice(0, n + 1);
+  bent[n] ??= from[1]; bent[n] = from[1];
+  await heightsFor(bent);
+  const first = Math.ceil((N + PAD) / 40) * 40, kinds = widths(part.map(q => q.p)).map(([f, v]) => [(i0 * share + f * part.length) / (b + 1 - a), v]);
+  // Single where it meets the main road
+  const edge = 170 / (n * STEP), start = kinds[0][1], last = kinds.at(-1)[1];
+  const mixed = [[0, 0], ...(start ? [[edge, 1]] : []), ...kinds.filter(([f], i) => i && f > edge && f < 1 - edge), ...(last ? [[1 - edge, 0]] : [])];
+  roads.push({ first, line: bent, ups: climbs(bent, mouths.map(m => ups[m.i])), kinds: mixed, numbers: changes(part.map(q => q.n)) });
+  mouths.forEach((m, e) => links.push({ s: m.i * STEP, side: m.side, end: (first + (e ? n : 0)) * STEP, out: e ? -1 : 1 }));
+  console.log('mouths', mouths.map(m => [m.i * STEP, m.side, round(m.grade, 3)]));
+}
+const every = roads.flatMap(q => q.line), xs = every.map(p => p[0]), zs = every.map(p => p[1]);
 const x0 = Math.floor((lo(xs) - MARGIN) / CELL) * CELL, x1 = hi(xs) + MARGIN, z0 = Math.floor((lo(zs) - MARGIN) / CELL) * CELL, z1 = hi(zs) + MARGIN;
 for (let lon = Math.floor(toReal(x0 - 50, 0)[0]); lon <= toReal(x1 + 90, 0)[0]; lon++) for (let lat = Math.floor(toReal(0, z1 + 90)[1]); lat <= toReal(0, z0 - 50)[1]; lat++) await needTile(lon + 0.5, lat + 0.5);
-
-const mean = (x, z, r) => { let s = 0; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) s += height(...toReal(x + i * r / 2, z + j * r / 2)); return s / 25; };
-let ups = smooth(line.map(([x, z]) => [mean(x, z, 10)]), 24).map(p => p[0]);
-// The passes come out steeper than any road, so they are cut and filled until a car can climb them
-for (let round = 0; round < 60; round++) {
-  const hard = ups.map((_, i) => [Math.abs(ups[Math.min(N - 1, i + 5)] - ups[Math.max(0, i - 5)]) / RISE / (10 * STEP) > 0.115 ? 1 : 0]);
-  if (!hard.some(q => q[0])) break;
-  const where = smooth(hard, 40), calm = smooth(ups.map(v => [v]), 30);
-  ups = ups.map((v, i) => v + (calm[i][0] - v) * Math.max(0, Math.min(1, where[i][0] * 3)));
-}
 
 // ---------- Land ----------
 // Copernicus flattens the sea and every lake, so ground without the slightest rise is water: stored 10000 higher
@@ -188,30 +272,37 @@ for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
 const upper = s => s.toLocaleUpperCase('tr');
 const spots = settled.filter(e => e.tags.name).map(e => {
   const p = toGame([e.lon, e.lat]);
-  let i = 0, d = Infinity;
-  line.forEach((q, k) => { const g = gap(p, q); if (g < d) { d = g; i = k; } });
-  return { name: upper(e.tags.name), size: { city: 3, town: 2, village: 1 }[e.tags.place], s: i * STEP, d, x: Math.round(p[0]), z: Math.round(p[1]) };
+  let s = 0, d = Infinity, on;
+  // A city belongs to the main road whenever that passes it
+  for (const q of e.tags.place === 'city' && line.some(v => gap(p, v) < 300) ? roads.slice(0, 1) : roads) q.line.forEach((v, k) => { const g = gap(p, v); if (g < d) { d = g; s = (q.first + k) * STEP; on = q; } });
+  return { name: upper(e.tags.name), size: { city: 3, town: 2, village: 1 }[e.tags.place], s, on, d, x: Math.round(p[0]), z: Math.round(p[1]) };
 });
+const forks = links.flatMap(l => [l.s, l.end]), apart = (s, d) => forks.every(f => Math.abs(f - s) > d);
 const places = [];
-for (const p of spots.filter(p => p.d < [0, 85, 260, 600][p.size]).sort((a, b) => b.size - a.size || a.d - b.d)) if (places.every(q => Math.abs(q.s - p.s) > (p.size > 1 ? 260 : 420))) places.push(p);
+for (const p of spots.filter(p => p.d < [0, 85, 260, 600][p.size] && (p.size > 1 || apart(p.s, 300))).sort((a, b) => b.size - a.size || a.d - b.d)) if (places.every(q => Math.abs(q.s - p.s) > (p.size > 1 ? 260 : 420))) places.push(p);
+// The road from Burdur also ends in Isparta
+places.push({ ...places.find(p => p.name === 'ISPARTA'), s: links[1].end });
 places.sort((a, b) => a.s - b.s);
 // Villages off the road, for the side roads
-const villages = [];
-for (const p of spots.filter(p => p.size === 1 && p.d > 150 && p.d < 420 && p.s > 1500 && p.s < N * STEP - 900).sort((a, b) => a.d - b.d)) if (villages.every(q => Math.abs(q.s - p.s) > 1100) && places.every(q => q.name !== p.name)) villages.push(p);
+const villages = [], inside = p => p.s > (p.on.first ? p.on.first * STEP + 500 : 1500) && p.s < (p.on.first + p.on.line.length) * STEP - 500;
+for (const p of spots.filter(p => p.size === 1 && p.d > 150 && p.d < 420 && inside(p) && apart(p.s, 400)).sort((a, b) => a.d - b.d)) if (villages.every(q => Math.abs(q.s - p.s) > 1100) && places.every(q => q.name !== p.name)) villages.push(p);
 villages.sort((a, b) => a.s - b.s);
 const trim = ({ name, size, s, x, z }) => ({ name, size, s, x, z });
+const spread = key => roads.flatMap(q => q[key].map(([f, v]) => [(q.first + Math.round(f * (q.line.length - 1))) * STEP, v]));
 
 writeFileSync(new URL('../js/mapdata.js', import.meta.url), `// Made by tools/build-map.mjs. Do not edit.
 // Road and places (c) OpenStreetMap contributors, ODbL. Heights: produced using Copernicus WorldDEM-30 (c) DLR e.V. 2010-2014 and
 // (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved.
 // Heights are real metres above the sea.
 export const SCALE = ${SCALE}, RISE = ${RISE}, STEP = ${STEP};
-// x, z, height
-export const ROAD = ${JSON.stringify(line.map(([x, z], i) => [round(x, 1), round(z, 1), round(ups[i], 1)]))};
+// Every road has its own stretch of one long axis; first is its first point on it. pts: x, z, height
+export const ROADS = ${JSON.stringify(roads.map(q => ({ first: q.first, pts: q.line.map(([x, z], i) => [round(x, 1), round(z, 1), round(q.ups[i], 1)]) })))};
+// Where the second road meets the first: at s, on that side, with its own end at end; out is the way along it that leads off
+export const LINKS = ${JSON.stringify(links)};
 // [from here on, 1 divided or 0 single]
-export const KINDS = ${JSON.stringify(runs.map(([f, v]) => [Math.round(f * (N - 1)) * STEP, v]))};
+export const KINDS = ${JSON.stringify(spread('kinds'))};
 // [from here on, number of the state road]
-export const NUMBERS = ${JSON.stringify(numbers.map(([f, v]) => [Math.round(f * (N - 1)) * STEP, v]))};
+export const NUMBERS = ${JSON.stringify(spread('numbers'))};
 // 16-bit heights, little end first; water is stored 10000 higher
 export const LAND = { x: ${x0}, z: ${z0}, cell: ${CELL}, cols: ${cols}, rows: ${rows}, data: '${Buffer.from(land.buffer).toString('base64')}' };
 export const PLACES = ${JSON.stringify(places.map(trim))};
@@ -220,19 +311,19 @@ export const SIGHTS = ${JSON.stringify(Object.fromEntries(Object.entries(SIGHTS)
 `);
 
 // ---------- Report ----------
-let steep = 0, steepAt = 0; const tight = [];
-for (let i = 5; i < N - 5; i++) {
-  const g = Math.abs(ups[i + 5] - ups[i - 5]) / RISE / (10 * STEP); if (g > steep) { steep = g; steepAt = i * STEP; }
-  const a = Math.atan2(line[i][1] - line[i - 5][1], line[i][0] - line[i - 5][0]), b = Math.atan2(line[i + 5][1] - line[i][1], line[i + 5][0] - line[i][0]), R = 5 * STEP / Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a)));
-  if (R < 100 && (!tight.length || i * STEP - tight.at(-1)[0] > 60)) tight.push([i * STEP, Math.round(R)]);
+for (const { first, line, ups } of roads) {
+  const N = line.length, tight = [], crossing = [], close = [];
+  let steep = 0, steepAt = 0;
+  for (let i = 5; i < N - 5; i++) {
+    const g = Math.abs(ups[i + 5] - ups[i - 5]) / RISE / (10 * STEP); if (g > steep) { steep = g; steepAt = (first + i) * STEP; }
+    const a = Math.atan2(line[i][1] - line[i - 5][1], line[i][0] - line[i - 5][0]), b = Math.atan2(line[i + 5][1] - line[i][1], line[i + 5][0] - line[i][0]), R = 5 * STEP / Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a)));
+    if (R < 100 && (!tight.length || (first + i) * STEP - tight.at(-1)[0] > 60)) tight.push([(first + i) * STEP, Math.round(R)]);
+  }
+  for (let i = 0; i < N; i += 4) for (let k = i + 60; k < N; k += 4) if (gap(line[i], line[k]) < 70) { if (!crossing.length || (first + i) * STEP - crossing.at(-1)[0] > 100) crossing.push([(first + i) * STEP, (first + k) * STEP]); break; }
+  if (first) for (let i = 30; i < N - 30; i += 2) { const d = lo(roads[0].line.map(q => gap(q, line[i]))); if (d < 128) close.push([(first + i) * STEP, Math.round(d)]); }
+  console.log({ from: first * STEP, km: round(N * STEP / 1000, 1), steepest: round(steep * 100, 1) + '% at ' + steepAt }, 'bends under 100 m', JSON.stringify(tight), 'passes itself', JSON.stringify(crossing), 'near the main road', JSON.stringify(close));
 }
-const crossing = [];
-for (let i = 0; i < N; i += 4) for (let k = i + 60; k < N; k += 4) if (gap(line[i], line[k]) < 70) { if (!crossing.length || i * STEP - crossing.at(-1)[0] > 100) crossing.push([i * STEP, k * STEP]); break; }
-console.log({ realKm: round(route.distance / 1000, 1), gameKm: round(N * STEP / 1000, 1), steepest: round(steep * 100, 1) + '% at ' + steepAt, land: [cols, rows], wet, high: hi(Array.from(land).filter(h => h < 9000)) });
-console.log('bends under 100 m', JSON.stringify(tight), 'passes itself', JSON.stringify(crossing));
-console.log('kinds', JSON.stringify(runs.map(([f, v]) => [Math.round(f * N) * STEP, v])));
-console.log(places.map(p => p.name + (p.size > 1 ? '*' : '') + ' ' + p.s).join(', '));
-console.log('numbers', JSON.stringify(numbers.map(([f, v]) => [Math.round(f * N) * STEP, v])));
+console.log({ land: [cols, rows], wet }, 'links', JSON.stringify(links), 'kinds', JSON.stringify(spread('kinds')), 'numbers', JSON.stringify(spread('numbers')));
+console.log(places.map(p => p.name + '*'.repeat(p.size - 1) + ' ' + p.s).join(', '));
 console.log('side roads:', villages.map(p => `${p.name} ${p.s} (${Math.round(p.d)} m)`).join(', '));
-console.log('height every km:', ups.filter((_, i) => i % 250 === 0).map(v => Math.round(v)).join(' '));
 for (const t of tiles.values()) t.close();

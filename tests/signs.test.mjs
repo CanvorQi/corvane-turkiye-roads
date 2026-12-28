@@ -3,20 +3,20 @@ import assert from 'node:assert/strict';
 import * as world from '../js/world.js';
 import { landChunk } from '../js/scenery.js';
 
-const { BAY, BAYS, CHUNK, JUNCTIONS, LENGTH, STEP, TOWNS, road } = world;
+const { BAY, BAYS, CHUNK, JUNCTIONS, STEP, TOWNS, road } = world;
 // The road's own chunks and those its edges reach into
 const chunks = new Set(road.flatMap(p => [[0, 0], [24, 0], [-24, 0], [0, 24], [0, -24]].map(([x, z]) => Math.floor((p.x + x) / CHUNK) + ',' + Math.floor((p.z + z) / CHUNK))));
 const all = [...chunks].flatMap(k => world.objects(...k.split(',').map(Number))), signs = all.filter(o => o.kind === 'sign');
 
 test('every place has its name at both ways in, and signs stand clear of the carriageway', () => {
-  for (const t of TOWNS) assert.ok(signs.filter(o => o.type === 'town' && o.text === t.name).length >= (t.from > 6 && t.to < LENGTH - 6 ? 2 : 1), t.name);
+  for (const t of TOWNS) assert.ok(signs.filter(o => o.type === 'town' && o.text === t.name).length >= (t.from > world.runOf(t.s).from + 6 && t.to < world.runOf(t.s).to - 6 ? 2 : 1), t.name);
   for (const o of signs) { const p = world.project(o.x, o.z); if (p) assert.ok(Math.abs(p.lat) - (o.wide || o.size || 0.9) / 2 > world.halfWidth(p.s) + 0.3, `${o.type} ${o.text || ''} at s ${p.s | 0}`); }
 });
 
 test('limit signs match the limit that follows them', () => {
   const limits = signs.filter(o => o.type === 'limit');
   assert.ok(limits.length > 40);
-  for (const o of limits) assert.ok([4, 12, 20, 36].some(d => world.limitAt(Math.max(0, Math.min(LENGTH, o.s + d * o.dir))) === +o.text), `${o.text} at s ${o.s | 0}`);
+  for (const o of limits) assert.ok([4, 12, 20, 36].some(d => world.limitAt(o.s + d * o.dir) === +o.text), `${o.text} at s ${o.s | 0}`);
 });
 
 test('stations and rest areas are level with the road and free to drive in', () => {

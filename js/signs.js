@@ -52,6 +52,28 @@ const DRAW = {
     o.rows.forEach(([name, km], i) => { const at = y + h - 0.98 - i * 0.52; p.text(name, -w + 0.22, at, LETTER, WHITE).text(String(km), w - 0.22, at, LETTER, WHITE, 1); });
     return [w * 0.6, h];
   },
+  // Where the roads at a fork lead: [name, km, turn], turn -1 left, 0 straight on, 1 right
+  fork(p, o, y) {
+    const w = o.wide / 2, h = o.rows.length * 0.52 + 0.3, x = -w + 0.36;
+    p.back(-w, y, w, y + h).plate(-w, y, w, y + h, BLUE, WHITE);
+    o.rows.forEach(([name, km, turn], i) => {
+      const at = y + h - 0.6 - i * 0.52, c = at + LETTER / 2, a = 0.16, u = turn ? [turn, 0] : [0, 1], v = [-u[1], u[0]], q = (m, n) => [x + u[0] * m + v[0] * n, c + u[1] * m + v[1] * n];
+      p.stroke(q(-a, 0), q(0.04, 0), 0.075, WHITE).shape([q(0.02, -0.13), q(a + 0.02, 0), q(0.02, 0.13)], WHITE);
+      p.text(name, -w + 0.68, at, LETTER, WHITE).text(String(km), w - 0.22, at, LETTER, WHITE, 1);
+      if (i && turn !== o.rows[i - 1][2]) p.rect(-w + 0.12, at + LETTER + 0.09, w - 0.12, at + LETTER + 0.12, WHITE);
+    });
+    return [w * 0.6, h];
+  },
+  // Blue arrow at the turn itself
+  point(p, o, y) {
+    const w = o.wide / 2, h = 0.6, d = o.right ? 1 : -1, tip = 0.3;
+    const body = (e, c) => { const q = [[-w + e, y + e], [w - tip - e * 0.4, y + e], [w - e * 1.4, y + h / 2], [w - tip - e * 0.4, y + h - e], [-w + e, y + h - e]].map(([u, v]) => [u * d, v]); p.shape(d > 0 ? q : q.reverse(), c).layer(); };
+    p.back(-w + 0.25, y, w - 0.25, y + h);
+    body(0, BLUE); body(0.035, WHITE); body(0.07, BLUE);
+    if (d > 0) p.text(o.text, -w + 0.18, y + 0.17, 0.26, WHITE).text(o.km, w - tip - 0.06, y + 0.17, 0.26, WHITE, 1);
+    else p.text(o.km, -w + tip + 0.06, y + 0.17, 0.26, WHITE).text(o.text, w - 0.18, y + 0.17, 0.26, WHITE, 1);
+    return [w * 0.55, h];
+  },
   limit(p, o, y) { const r = o.size / 2; p.back(-r * 0.7, y + r * 0.3, r * 0.7, y + r * 1.7).disc(0, y + r, r, RED).layer().disc(0, y + r, r * 0.78, WHITE).layer(); const h = r * (o.text.length > 2 ? 0.58 : 0.78); p.text(o.text, 0, y + r - h / 2, h, BLACK, 0.5); return [0, o.size]; },
   stop(p, o, y) { const r = o.size / 2; p.disc(0, y + r, r, WHITE, 8, 0.5).layer().disc(0, y + r, r * 0.92, RED, 8, 0.5).layer().text(o.text, 0, y + r - 0.1, 0.2, WHITE, 0.5); return [0, o.size]; },
   warn(p, o, y) { p.back(-o.size * 0.25, y + 0.05, o.size * 0.25, y + o.size * 0.5); const h = triangle(p, y, o.size, RED); p.layer(); triangle(p, y, o.size, WHITE, o.size * 0.075); p.layer(); return h; },

@@ -10,6 +10,7 @@ layout(location=1) in vec2 aUv;
 layout(location=2) in float aTile;
 layout(location=3) in vec4 aCol;
 uniform mat4 uView, uModel;
+uniform vec3 uBase;
 uniform vec2 uRes;
 uniform float uClean;
 out vec2 vUv; out vec4 vCol; out vec3 vPos; flat out float vTile;
@@ -21,7 +22,7 @@ void main() {
     p.xy = floor(p.xy / p.w * g + 0.5) / g * p.w;
   }
   gl_Position = p;
-  vUv = aUv; vCol = aCol; vPos = w.xyz; vTile = aTile;
+  vUv = aUv; vCol = aCol; vPos = w.xyz + uBase; vTile = aTile;
 }`;
 
 const DITHER = `
@@ -154,6 +155,7 @@ export class Renderer {
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     this.dynamic = this.mesh([], gl.DYNAMIC_DRAW);
     this.clean = false;
+    this.base = [0, 0, 0]; // where the camera is: far out on the map 32 bits are too few, so everything is drawn relative to it
   }
 
   // Clean picture: no jitter, no dithering, smooth textures in the distance
@@ -174,19 +176,26 @@ export class Renderer {
     const vao = gl.createVertexArray(), vbo = gl.createBuffer();
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), usage);
+    const from = Math.hypot(data[0], data[2]) > 500 ? [Math.round(data[0]), 0, Math.round(data[2])] : [0, 0, 0];
+    gl.bufferData(gl.ARRAY_BUFFER, this.shifted(data, from), usage);
     let off = 0;
     [3, 2, 1, 4].forEach((n, i) => {
       gl.enableVertexAttribArray(i);
       gl.vertexAttribPointer(i, n, gl.FLOAT, false, STRIDE * 4, off);
       off += n * 4;
     });
-    return { vao, vbo, count: data.length / STRIDE };
+    return { vao, vbo, from, count: data.length / STRIDE };
+  }
+  shifted(data, [x, y, z]) {
+    const o = new Float32Array(data);
+    if (x || y || z) for (let i = 0; i < o.length; i += STRIDE) { o[i] = data[i] - x; o[i + 1] = data[i + 1] - y; o[i + 2] = data[i + 2] - z; }
+    return o;
   }
 
   free({ vao, vbo }) { this.gl.deleteVertexArray(vao); this.gl.deleteBuffer(vbo); }
 
   // rect [x, y, w, h] limits the picture to a part of the screen, such as a mirror
+  // view is the camera's without its place, which is eye
   // ray: heading, pitch and the tangents of half the view across and up
   begin(view, eye, env, { cones, bulbs }, ray, rect = null) {
     const gl = this.gl, [x, y, w, h] = rect || [0, 0, this.canvas.width, this.canvas.height];
@@ -214,7 +223,7 @@ export class Renderer {
     const u = this.main.u;
     gl.uniformMatrix4fv(u.uView, false, view);
     gl.uniform2f(u.uRes, w, h);
-    gl.uniform3fv(u.uEye, eye);
+    gl.uniform3fv(u.uEye, eye); this.base = eye; gl.uniform3fv(u.uBase, eye);
     gl.uniform3fv(u.uFog, env.fog);
     gl.uniform3fv(u.uLight, env.light);
     gl.uniform1f(u.uNight, env.night);
@@ -236,15 +245,17 @@ export class Renderer {
     const gl = this.gl, u = this.main.u;
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.uniformMatrix4fv(u.uView, false, view);
-    gl.uniform3fv(u.uEye, eye);
+    gl.uniform3fv(u.uEye, eye); this.base = [0, 0, 0]; gl.uniform3fv(u.uBase, this.base);
     gl.uniform3fv(u.uLight, light);
     gl.uniform1i(u.uCones, 0); gl.uniform1i(u.uBulbs, 0); gl.uniform1f(u.uWet, 0);
     this.bare();
   }
 
-  draw(mesh, model, first = 0, count = mesh.count) {
-    const gl = this.gl;
-    if (model) gl.uniformMatrix4fv(this.main.u.uModel, false, model);
+  draw(mesh, model = IDENTITY, first = 0, count = mesh.count) {
+    const gl = this.gl, m = this.model ||= new Float32Array(16);
+    m.set(model);
+    for (let i = 0; i < 3; i++) m[12 + i] = model[12 + i] + mesh.from[i] - this.base[i];
+    gl.uniformMatrix4fv(this.main.u.uModel, false, m);
     gl.bindVertexArray(mesh.vao);
     gl.drawArrays(gl.TRIANGLES, first, count);
   }
@@ -253,7 +264,8 @@ export class Renderer {
     if (!data.length) return;
     const gl = this.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.dynamic.vbo);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.DYNAMIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, this.shifted(data, this.base), gl.DYNAMIC_DRAW);
+    this.dynamic.from = this.base;
     this.draw(this.dynamic, IDENTITY, 0, data.length / STRIDE);
   }
 }
@@ -288,10 +300,10 @@ export function camera(x, y, z, h, pitch) {
 // Local space: +x right, +y up, -z forward
 export function pose(x, y, z, h, pitch = 0, roll = 0) {
   const c = Math.cos(h), s = Math.sin(h);
-  const yaw = new Float32Array([c, 0, s, 0, 0, 1, 0, 0, -s, 0, c, 0, x, y, z, 1]);
+  const yaw = new Float64Array([c, 0, s, 0, 0, 1, 0, 0, -s, 0, c, 0, x, y, z, 1]);
   if (!pitch && !roll) return yaw;
   const cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll);
   const px = new Float32Array([1, 0, 0, 0, 0, cp, sp, 0, 0, -sp, cp, 0, 0, 0, 0, 1]);
   const rz = new Float32Array([cr, sr, 0, 0, -sr, cr, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-  return mul(yaw, mul(px, rz));
+  return Float64Array.from(mul(yaw, mul(px, rz))).fill(x, 12, 13).fill(y, 13, 14).fill(z, 14, 15);
 }

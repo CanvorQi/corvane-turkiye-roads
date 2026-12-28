@@ -4,7 +4,7 @@ import { box, quad } from './models.js';
 import { boardMesh, local, signMesh, signalMesh } from './signs.js';
 import { vehicle } from './fleet.js';
 import { SIGHTS } from './mapdata.js';
-import { CELL, CHUNK, DROP, N, RAIL, RAILS, RISE, SIDES, BAY, SKIRT, STEP, bayAt, chunkKey, columns, corner, halfWidth, narrow, noise, objects, openAt, point, poleAt, project, regionAt, road, townAt, water, worn } from './world.js';
+import { CELL, CHUNK, DROP, N, RAIL, RAILS, RISE, SIDES, BAY, SKIRT, STEP, bayAt, chunkKey, columns, corner, halfWidth, narrow, noise, objects, openAt, point, poleAt, project, regionAt, road, runOf, townAt, water, worn } from './world.js';
 
 const mix = (a, b, t) => a + (b - a) * t, blend = (a, b, t) => a.map((v, i) => mix(v, b[i], t)), clamp01 = v => Math.max(0, Math.min(1, v));
 const SUN = [-0.5, 0.74, 0.45];
@@ -23,7 +23,7 @@ function landColour(x, y, z, steep) {
   // Patchwork of fields on level ground
   if (steep < 0.16 && up < 1050) {
     const u = x * 0.93 + z * 0.37, v = z * 0.93 - x * 0.37, k = Math.abs(Math.floor(u / 58) * 7 + Math.floor(v / 37) * 13);
-    if (noise(x / 210 + 7, z / 210) > -0.35) c = blend(regionAt(x) === 'rose' && k % 5 < 3 ? (k % 5 ? LAVENDER : ROSE) : CROPS[k % 5], c, 0.2);
+    if (noise(x / 210 + 7, z / 210) > -0.35) c = blend(regionAt(x, z) === 'rose' && k % 5 < 3 ? (k % 5 ? LAVENDER : ROSE) : CROPS[k % 5], c, 0.2);
   }
   if (up > 1000) c = blend(c, PINE, clamp01((up - 1000) / 300) * clamp01(noise(x / 120, z / 120) + 0.7));
   if (steep > 0.34) c = blend(c, up < 700 ? EARTH : ROCK, clamp01((steep - 0.34) * 3.2));
@@ -61,8 +61,9 @@ const VERGE = [0.5, 0.52, 0.3], KERB = [0.72, 0.71, 0.68], YELLOW = [0.95, 0.78,
 
 export function roadPiece(k) {
   const b = [], first = k * SPAN, last = Math.min(N - 1, first + SPAN);
-  const at = (i, lat, lift = 0) => { const p = road[i]; return [p.x - p.dz * lat, p.y + lift, p.z + p.dx * lat]; };
+  const at = (i, lat, lift = 0) => { const p = road[i]; return [p.x - p.dz * lat, p.y + p.lean * lat + lift, p.z + p.dx * lat]; };
   for (let i = first; i < last; i++) {
+    if (!road[i] || !road[i + 1]) continue; // the gap between two roads
     const s = i * STEP, A = columns(s), B = columns(s + STEP), wa = halfWidth(s), wb = halfWidth(s + STEP), bad = worn(s), tile = bad ? T.WORN : T.ASPHALT, thin = narrow(s) > 0.5, v0 = i / 2;
     const tone = [1, 1, 1].map(() => 0.94 + noise(i / 9, 3) * 0.07), dash = i % 3 === 0;
     const strip = (a0, a1, b0, b1, t, c, y0 = 0, y1 = 0) => {
@@ -234,7 +235,7 @@ const THINGS = {
     quad(b, [at(-1.1, 8.3, 0), at(1.1, 8.3, 0), at(1.1, 8.5, 0), at(-1.1, 8.5, 0)], T.WHITE, wood);
     // Wires sag to the next pole
     const next = o.s + 34, w = halfWidth(next) + 9;
-    if (next > (N - 1) * STEP || !poleAt(next)) return;
+    if (next > runOf(o.s).to || !poleAt(next)) return;
     const q = point(next, w), d = [q.x - o.x, q.z - o.z];
     if (Math.hypot(...d) > 60) return;
     const p2 = project(q.x, q.z), qy = o.y + (p2 ? p2.y - project(o.x, o.z).y : 0);
@@ -248,6 +249,7 @@ const THINGS = {
   pine(b, o) { const k = o.size; turned(b, o, [[0.22 * k, -1], [0.18 * k, 2 * k]], 4, T.BARK, [0.45, 0.32, 0.24]); turned(b, o, [[2.2 * k, 1.5 * k], [0.7 * k, 4.6 * k]], 6, T.LEAF, [0.24, 0.38, 0.2]); turned(b, o, [[1.7 * k, 3.9 * k], [0, 8.2 * k]], 6, T.LEAF, [0.28, 0.44, 0.23]); },
   olive(b, o) { const k = o.size; turned(b, o, [[0.24 * k, -1], [0.2 * k, 1.3 * k]], 4, T.BARK, [0.42, 0.37, 0.31]); turned(b, o, [[0.5 * k, 1.1 * k], [2 * k, 2 * k], [1.9 * k, 3 * k], [0, 4.1 * k]], 6, T.LEAF, [0.5, 0.56, 0.38]); },
   fig(b, o) { const k = o.size; turned(b, o, [[0.2 * k, -1], [0.16 * k, 1.2 * k]], 4, T.BARK, [0.62, 0.58, 0.52]); turned(b, o, [[0.8 * k, 0.9 * k], [2.3 * k, 1.9 * k], [1.7 * k, 3.1 * k], [0, 3.7 * k]], 6, T.LEAF, [0.36, 0.54, 0.24]); },
+  apple(b, o) { const k = o.size; turned(b, o, [[0.17 * k, -1], [0.14 * k, 1.3 * k]], 4, T.BARK, [0.48, 0.38, 0.3]); turned(b, o, [[0.7 * k, 1 * k], [1.7 * k, 1.9 * k], [1.5 * k, 2.9 * k], [0, 3.7 * k]], 6, T.LEAF, [0.34, 0.52, 0.22]); for (let i = 0; i < 5; i++) { const a = i * 1.26 + o.h; block(b, o, 0.22, 0.22, (1.7 + i % 3 * 0.4) * k, (1.7 + i % 3 * 0.4) * k + 0.22, T.WHITE, [0.8, 0.14, 0.1], 4, 4, Math.cos(a) * 1.62 * k, Math.sin(a) * 1.62 * k); } },
   bush(b, o) { const k = o.size; turned(b, o, [[0.7 * k, -0.3], [1 * k, 0.5 * k], [0, 1.3 * k]], 5, T.LEAF, [0.46, 0.5, 0.28]); },
 };
 export { chunkKey };

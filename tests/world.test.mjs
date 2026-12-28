@@ -6,10 +6,12 @@ import * as world from '../js/world.js';
 
 const { LENGTH, N, RISE, STEP, road } = world;
 
-test('the road runs from Izmir to Isparta at the real heights, and a car can climb all of it', () => {
+const strip = (from, to, step) => world.RUNS.flatMap(r => Array.from({ length: Math.floor((r.to - r.from - from - to) / step) }, (_, k) => r.from + from + k * step));
+
+test('the roads run at the real heights, and a car can climb all of it', () => {
   const up = name => { const t = world.TOWNS.find(q => q.name === name); return road[Math.min(N - 1, Math.round(t.s / STEP))].y * RISE; };
-  for (const [name, real] of [['AYDIN', 65], ['NAZİLLİ', 85], ['ÇARDAK', 860], ['DİNAR', 870], ['ISPARTA', 1035]]) assert.ok(Math.abs(up(name) - real) < 70, `${name} at ${up(name).toFixed(0)} m`);
-  assert.ok(LENGTH > 40000);
+  for (const [name, real] of [['AYDIN', 65], ['NAZİLLİ', 85], ['ÇARDAK', 860], ['DİNAR', 870], ['ISPARTA', 1035], ['EĞİRDİR', 925], ['BURDUR', 960], ['AĞLASUN', 1100]]) assert.ok(Math.abs(up(name) - real) < 70, `${name} at ${up(name).toFixed(0)} m`);
+  assert.ok(LENGTH > 44000 && world.RUNS[1].to - world.RUNS[1].from > 10000);
   assert.ok(road.every(p => Math.abs(p.grade) < 0.12));
   assert.deepEqual(['İZMİR', 'AYDIN', 'DENİZLİ', 'ISPARTA'].filter(n => !world.townAt(Math.min(LENGTH - 1, world.TOWNS.find(t => t.name === n).s)).city), []);
 });
@@ -26,24 +28,24 @@ test('a car can drive every side road to its village', () => {
 });
 
 test('project undoes point', () => {
-  for (let s = 30; s < LENGTH - 30; s += 97) for (const lat of [-9, -2, 3, 11]) {
+  for (const s of strip(60, 60, 97)) for (const lat of [-9, -2, 3, 11]) {
     const p = world.point(s, lat), q = world.project(p.x, p.z);
     assert.ok(Math.abs(q.s - s) < 1 && Math.abs(q.lat - lat) < 0.3, `s ${s} lat ${lat} -> ${q.s.toFixed(1)} ${q.lat.toFixed(2)}`);
   }
 });
 
 test('the land never covers the road, and there is no step at its edge', () => {
-  for (let s = 10; s < LENGTH - 10; s += 7) for (const k of [-1, 0, 1]) {
+  for (const s of strip(10, 10, 7)) for (const k of [-1, 0, 1]) {
     const w = world.halfWidth(s), p = world.point(s, k * (w - 0.1));
     assert.ok(world.terrain(p.x, p.z) < p.y - 0.05, `land over road at s ${s} side ${k}`);
-    if (!k) continue;
+    if (!k || world.forkNear(s, 24)) continue;
     const q = world.point(s, k * (w + 0.1));
     assert.ok(Math.abs(world.ground(q.x, q.z) - world.ground(p.x, p.z)) < 0.15, `step at s ${s}`);
   }
 });
 
 test('nothing solid stands on the tarmac', () => {
-  for (let s = 5; s < LENGTH - 5; s += 3) for (const dir of [-1, 1]) {
+  for (const s of strip(5, 5, 3)) for (const dir of [-1, 1]) {
     const p = world.point(s, world.lane(s, dir)), c = Object.assign(makeCar(CARS.regent), { x: p.x, z: p.z, h: world.heading(s, dir), vx: 1 });
     world.collide(c);
     assert.ok(Math.hypot(c.x - p.x, c.z - p.z) < 1e-6, `pushed at s ${s}`);

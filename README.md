@@ -1,8 +1,10 @@
 # Corvane: Türkiye Roads
 
-**Sürüm 0.5.3**, Bihune Games
+**Sürüm 0.6**, Bihune Games
 
-Türkiye yollarında sakin bir uzun yol oyunu. Polis, görev, süre, para ve hasar yok. Rota eski devlet yoluyla İzmir → Isparta: Selçuk, Aydın, Nazilli, Denizli, Çardak, Dinar, Keçiborlu. Gerçekte 430 km, oyunda 41,7 km; baştan sona yaklaşık 35 dakika. Açılışta dokuz şehirden birini, yönü, saati ve havayı seçersin.
+Türkiye yollarında sakin bir uzun yol oyunu. Polis, görev, süre, para ve hasar yok. Ana yol eski devlet yoluyla İzmir → Isparta → Eğirdir: Selçuk, Aydın, Nazilli, Denizli, Çardak, Dinar, Keçiborlu (oyunda 44,6 km). Keçiborlu'dan sonra Burdur yolu ayrılır; Burdur, Çeltikçi ve Ağlasun üzerinden Isparta'ya bağlanır (oyunda 10,7 km). Açılışta 13 yerden başlangıcı ve varışı, saati ve havayı seçersin.
+
+Kavşaklardan önce hangi yolun nereye gittiğini yazan yön tabelası, dönüşte ok levhası vardır. Seçtiğin varışa giden yol haritada açık renkle çizilir, dönülecek kavşak sol üstte yazar. Başka yola sapmak serbesttir; yol yeniden hesaplanır.
 
 Kütüphane ve derleme adımı yok. Çizim WebGL2 ile yapılır; dokular, modeller ve sesler kodla üretilir.
 
@@ -67,6 +69,7 @@ Hepsi baştan açık. Vites kutusu modele bağlıdır.
 
 - `js/mapdata.js`: gerçek yol ve yükseklik verisi. `node tools/build-map.mjs <çalışma klasörü>` üretir (yaklaşık 350 MB yükseklik verisi indirir, sonra yeniden kullanır), elle düzenlenmez. Yatay ölçek 1:10, dikey 1:3.
 - `js/world.js`: yol kesiti, arazi, zemin, yol kenarı, çarpışmalar.
+- `js/route.js`: iki yer arasındaki en kısa yol ve sıradaki dönüş.
 - `js/physics.js`: SI birimleriyle araç fiziği. `js/cars.js`: araçlar; vites kutusu modele bağlıdır.
 - `js/traffic.js`: diğer araçlar ve trafik ışıkları. `js/fleet.js`: araçların modelleri. `js/signs.js`: KGM standardına göre levhalar.
 - `js/hud.js`: arayüz ve harita. `js/font.js`: piksel yazı tipi. `js/settings.js`: ayarlar.

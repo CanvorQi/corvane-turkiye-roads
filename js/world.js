@@ -1,6 +1,7 @@
 // The land and the road through it: heights, surfaces, what stands beside the road and what a car can hit.
-// x runs east, z runs south, s is the distance along the road, lat the distance to the right of its middle.
-import { KINDS, LAND, NUMBERS, PLACES, RISE, ROAD, SCALE, SIGHTS, STEP, VILLAGES } from './mapdata.js';
+// x runs east, z runs south, s is the distance along a road, lat the distance to the right of its middle.
+// Every road has its own stretch of s with a wide empty gap before the next, so s alone says which road is meant.
+import { KINDS, LAND, LINKS, NUMBERS, PLACES, RISE, ROADS, SCALE, SIGHTS, STEP, VILLAGES } from './mapdata.js';
 import { makeRng } from './rng.js';
 
 export { PLACES, RISE, SCALE, STEP };
@@ -10,27 +11,60 @@ const mix = (a, b, t) => a + (b - a) * t;
 const ease = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 // ---------- Road ----------
-export const N = ROAD.length, LENGTH = (N - 1) * STEP;
-export const road = ROAD.map(([x, z, h], i) => {
-  const p = ROAD[Math.max(0, i - 1)], q = ROAD[Math.min(N - 1, i + 1)], l = Math.hypot(q[0] - p[0], q[1] - p[1]);
-  return { x, z, y: h / RISE, dx: (q[0] - p[0]) / l, dz: (q[1] - p[1]) / l, grade: (q[2] - p[2]) / RISE / l };
+export const road = []; // points of all roads, with holes in the gaps
+export const RUNS = ROADS.map(({ first, pts }, id) => {
+  const last = first + pts.length - 1;
+  pts.forEach(([x, z, h], i) => {
+    const p = pts[Math.max(0, i - 1)], q = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    road[first + i] = { x, z, y: h / RISE, dx: (q[0] - p[0]) / l, dz: (q[1] - p[1]) / l, grade: (q[2] - p[2]) / RISE / l, lean: 0 };
+  });
+  return { id, first, last, from: first * STEP, to: last * STEP };
 });
+// The mouth of a road lies in the slope of the road it meets; lean: rise per metre to the right
+for (const l of LINKS) { const m = road[l.s / STEP]; for (let j = 0; j < 6; j++) { const p = road[l.end / STEP + l.out * j]; p.lean = m.grade * (p.dx * m.dz - p.dz * m.dx) * (1 - ease(1, 6, j)); } }
+export const N = road.length, LENGTH = RUNS[0].to; // LENGTH: the main road, Izmir to Egirdir
+export function runOf(s) { let k = 0; while (k < RUNS.length - 1 && s > (RUNS[k].to + RUNS[k + 1].from) / 2) k++; return RUNS[k]; }
+// The nearest s that is really on a road
+export const fix = s => { const r = runOf(s); return s < r.from ? r.from : s > r.to ? r.to : s; };
+const P = i => road[fix(i * STEP) / STEP];
+const place = s => { const r = runOf(s), f = clamp(s, r.from, r.to) / STEP, i = Math.min(Math.floor(f), r.last - 1); return [i, f - i]; };
 // 0 where the road is divided, 1 where both directions share it, and a gradual change between them
-const THIN = road.map((_, i) => KINDS.reduce((v, [from, wide], k) => (k ? mix(v, 1 - wide, ease(from - 45, from + 45, i * STEP)) : 1 - wide), 0));
-export const narrow = s => { const f = clamp(s / STEP, 0, N - 1.001), i = Math.floor(f); return mix(THIN[i], THIN[i + 1], f - i); };
+const THIN = [];
+for (const r of RUNS) { const kinds = KINDS.filter(([s]) => runOf(s) === r); for (let i = r.first; i <= r.last; i++) THIN[i] = kinds.reduce((v, [from, wide], k) => (k ? mix(v, 1 - wide, ease(from - 45, from + 45, i * STEP)) : 1 - wide), 0); }
+export const narrow = s => { const [i, t] = place(s); return mix(THIN[i], THIN[i + 1], t); };
 export const numberAt = s => NUMBERS.findLast(([from]) => s >= from)[1];
 
 // ---------- Settlements ----------
 // Each keeps its distance along the road; neighbours meet halfway
 const REACH = [0, 130, 230, 560];
 export const TOWNS = PLACES.map((p, i) => {
-  const a = PLACES[i - 1], b = PLACES[i + 1], r = REACH[p.size] * (p.s < 1 ? 1.6 : 1);
-  return { name: p.name, size: p.size, city: p.size === 3, s: p.s, from: Math.max(0, p.s - r, a ? (a.s + p.s) / 2 + 20 : 0), to: Math.min(LENGTH, p.s + r, b ? (b.s + p.s) / 2 - 20 : LENGTH) };
+  const run = runOf(p.s), near = q => q && runOf(q.s) === run && q, a = near(PLACES[i - 1]), b = near(PLACES[i + 1]), r = REACH[p.size] * (p.s < 1 ? 1.6 : 1);
+  return { name: p.name, size: p.size, city: p.size === 3, s: p.s, from: Math.max(run.from, p.s - r, a ? (a.s + p.s) / 2 + 20 : 0), to: Math.min(run.to, p.s + r, b ? (b.s + p.s) / 2 - 20 : Infinity) };
 });
 export const townAt = s => TOWNS.find(t => s >= t.from && s < t.to);
+// Places along each road, and beyond an end that meets the main road the town that waits there; that one has no s of its own
+export const STOPS = RUNS.map(run => {
+  const list = TOWNS.filter(t => runOf(t.s) === run);
+  for (const l of LINKS) if (runOf(l.end) === run && !list.some(t => Math.abs(t.s - l.end) < 300)) {
+    const t = TOWNS.filter(q => q.size > 1 && runOf(q.s) === RUNS[0]).sort((a, b) => Math.abs(a.s - l.s) - Math.abs(b.s - l.s))[0];
+    list.push({ ...t, s: l.end - l.out * Math.abs(t.s - l.s), beyond: true });
+  }
+  return list;
+});
+// What a direction sign names: the next district and, unless that is a province already, the next province; d is how far
+export function goals(s, dir) {
+  const list = STOPS[runOf(s).id].filter(t => t.size > 1 && (t.s - s) * dir > 0 && (t.beyond || s < t.from || s > t.to)).sort((a, b) => (a.s - b.s) * dir), [a] = list, b = list.find(t => t !== a && (a.size > 2 || t.size > 2));
+  return [a, b].filter(Boolean).map(t => ({ name: t.name, d: Math.abs(t.s - s) }));
+}
+// Metres by road between two places near each other
+export function apart(a, b) {
+  const p = runOf(a), q = runOf(b);
+  if (p === q) return Math.abs(a - b);
+  return FORKS.reduce((d, l) => { const on = r => (r.id ? l.end : l.s), fits = r => !r.id || runOf(l.end) === r; return fits(p) && fits(q) ? Math.min(d, Math.abs(a - on(p)) + Math.abs(b - on(q))) : d; }, Infinity);
+}
 // Stretches of broken tarmac, out in the country
 const BAD = road.map((_, i) => !townAt(i * STEP) && (THIN[i] > 0.9 || hash(Math.floor(i / 70), 77) > 0.87));
-export const worn = s => BAD[clamp(Math.floor(s / STEP), 0, N - 1)];
+export const worn = s => BAD[place(s)[0]];
 
 // Edges of one side of the road, from the middle outwards: verge, inner line, lane, dashes, lane, outer line, shoulder
 export function columns(s) {
@@ -39,46 +73,65 @@ export function columns(s) {
   return sizes.map(w => (at += w));
 }
 export const halfWidth = s => mix(11.65, 4.53, narrow(s));
-// Middle of the lane to drive in; dir 1 towards Isparta, -1 back to Izmir
+// Middle of the lane to drive in; dir 1 with rising s, -1 against it
 export const lane = (s, dir) => dir * mix(7.9, 1.78, narrow(s));
 export const OVERTAKE = 4.35;                // middle of the left-hand lane of a divided road
 
-export const heading = (s, dir = 1) => { const p = road[clamp(Math.round(s / STEP), 0, N - 1)]; return Math.atan2(p.dx * dir, -p.dz * dir); };
+export const heading = (s, dir = 1) => { const p = P(Math.round(s / STEP)); return Math.atan2(p.dx * dir, -p.dz * dir); };
 export function point(s, lat) {
-  const f = clamp(s / STEP, 0, N - 1.001), i = Math.floor(f), t = f - i, p = road[i], q = road[i + 1];
+  const [i, t] = place(s), p = road[i], q = road[i + 1];
   const dx = mix(p.dx, q.dx, t), dz = mix(p.dz, q.dz, t);
-  return { x: mix(p.x, q.x, t) - dz * lat, z: mix(p.z, q.z, t) + dx * lat, y: mix(p.y, q.y, t) };
+  return { x: mix(p.x, q.x, t) - dz * lat, z: mix(p.z, q.z, t) + dx * lat, y: mix(p.y, q.y, t) + mix(p.lean, q.lean, t) * lat };
 }
 
 const HASH = 64, near = new Map(), key = (i, j) => (i + 500) * 1000 + j + 500;
 road.forEach((p, i) => { const k = key(Math.floor(p.x / HASH), Math.floor(p.z / HASH)); if (!near.has(k)) near.set(k, []); near.get(k).push(i); });
 
-// Road points in a hash cell and its neighbours, gathered once
+// Road points in a hash cell and its neighbours, a list for each road there, gathered once
 const zones = new Map(), NOBODY = [];
 function zone(ci, cj) {
   const k = key(ci, cj);
   let list = zones.get(k);
   if (!list) {
-    list = [];
-    for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const n of near.get(key(i, j)) || []) list.push(n);
+    const by = RUNS.map(() => []);
+    for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const n of near.get(key(i, j)) || []) by[runOf(n * STEP).id].push(n);
+    list = by.filter(q => q.length);
     zones.set(k, list = list.length ? list : NOBODY);
   }
   return list;
 }
 
-// Nearest place on the road, or null when it is further than a hash cell away
-export function project(x, z) {
+function onto(list, x, z) {
   let best = -1, d2 = HASH * HASH;
-  for (const k of zone(Math.floor(x / HASH), Math.floor(z / HASH))) {
+  for (const k of list) {
     const p = road[k], d = (p.x - x) ** 2 + (p.z - z) ** 2;
     if (d < d2) { d2 = d; best = k; }
   }
   if (best < 0) return null;
-  const p = road[best], t = clamp(((x - p.x) * p.dx + (z - p.z) * p.dz) / STEP, -1, 1), s = clamp((best + t) * STEP, 0, LENGTH);
-  const f = Math.min(N - 1.001, s / STEP), i = Math.floor(f), u = f - i, a = road[i], b = road[i + 1];
-  const px = mix(a.x, b.x, u), pz = mix(a.z, b.z, u), side = a.dx * (z - pz) - a.dz * (x - px) < 0 ? -1 : 1;
-  return { s, i, lat: Math.hypot(x - px, z - pz) * side, y: mix(a.y, b.y, u), grade: mix(a.grade, b.grade, u) };
+  const p = road[best], t = clamp(((x - p.x) * p.dx + (z - p.z) * p.dz) / STEP, -1, 1), r = runOf(best * STEP), s = clamp((best + t) * STEP, r.from, r.to);
+  const [i, u] = place(s), a = road[i], b = road[i + 1];
+  const px = mix(a.x, b.x, u), pz = mix(a.z, b.z, u), side = a.dx * (z - pz) - a.dz * (x - px) < 0 ? -1 : 1, lat = Math.hypot(x - px, z - pz) * side;
+  return { s, i, lat, y: mix(a.y, b.y, u) + mix(a.lean, b.lean, u) * clamp(lat, -9, 9), grade: mix(a.grade, b.grade, u) };
 }
+// Nearest place on each road within a hash cell's reach
+function projects(x, z) { return zone(Math.floor(x / HASH), Math.floor(z / HASH)).map(l => onto(l, x, z)).filter(Boolean); }
+// Nearest place on a road, or null when it is further than a hash cell away. Where two roads meet, the main one comes first
+export function project(x, z) {
+  const lists = zone(Math.floor(x / HASH), Math.floor(z / HASH));
+  if (lists.length < 2) return lists.length ? onto(lists[0], x, z) : null;
+  let best = null, least = Infinity;
+  for (const l of lists) {
+    const p = onto(l, x, z), out = p ? Math.abs(p.lat) - halfWidth(p.s) : Infinity;
+    if (out <= 0) return p;
+    if (out < least) { least = out; best = p; }
+  }
+  return best;
+}
+// Whether a road other than the one at s runs within r of here
+const crossed = (x, z, s, r) => { const own = runOf(s); return projects(x, z).some(p => runOf(p.s) !== own && Math.abs(p.lat) < halfWidth(p.s) + r); };
+// Where roads meet: s on the main one, side of it, end on the other, out the way along that leads off; half is the width of the mouth
+export const FORKS = LINKS.map(l => ({ ...l, half: halfWidth(l.end) }));
+export const forkNear = (s, d) => FORKS.some(l => Math.abs(l.s - s) < d || Math.abs(l.end - s) < d);
 // The same without a limit, for finding the way back
 export function closest(x, z) {
   let best = 0, d2 = Infinity;
@@ -130,9 +183,8 @@ export const bayAt = (s, side) => BAYS.find(b => b.side === side && s >= b.from 
     }
     return true;
   };
-  let last = -2000;
-  for (let s = 1200; s < LENGTH - 400; s += 40) {
-    if (s - last < 1900) continue;
+  for (const r of RUNS) for (let last = -2000, s = r.from + (r.id ? 400 : 1200); s < r.to - 400; s += 40) {
+    if (s - last < 1900 || forkNear(s, 260)) continue;
     const n = BAYS.length, side = [1, -1, -1, 1][n % 4], kind = n % 3 === 2 ? 'rest' : 'fuel', list = kind === 'rest' ? REST : FUEL;
     if (fits(s, side)) { BAYS.push({ kind, side, s, from: s - 36, to: s + 36, name: list[Math.floor(n / 3 + (kind === 'rest' ? 0 : n % 3)) % list.length] }); last = s; }
   }
@@ -140,12 +192,19 @@ export const bayAt = (s, side) => BAYS.find(b => b.side === side && s >= b.from 
 
 // Land cut and filled to carry the road, before it is turned into triangles
 function carried(x, z) {
-  const p = project(x, z), wild = natural(x, z);
-  if (!p) return wild;
-  const w = halfWidth(p.s), d = Math.abs(p.lat);
-  // A bay fades in over a few metres, or the land would stand up like a wall at its ends
-  const bay = BAYS.reduce((v, b) => (b.side === Math.sign(p.lat) ? Math.max(v, 1 - ease(36, 60, Math.abs(p.s - b.s))) : v), 0);
-  return mix(p.y - 0.35, wild, ease(mix(w + 7, w + BAY + 4, bay), HASH - 1, d));
+  const all = projects(x, z), wild = natural(x, z);
+  let free = 1, sum = 0, y = 0;
+  for (const p of all) {
+    const w = halfWidth(p.s), d = Math.abs(p.lat);
+    // A bay fades in over a few metres, or the land would stand up like a wall at its ends
+    const bay = BAYS.reduce((v, b) => (b.side === Math.sign(p.lat) ? Math.max(v, 1 - ease(36, 60, Math.abs(p.s - b.s))) : v), 0);
+    const loose = ease(mix(w + 7, w + BAY + 4, bay), HASH - 1, d);
+    if (all.length < 2) return mix(p.y - 0.35, wild, loose);
+    // Between two roads the nearer has more say, and on the tarmac of the main one only that one counts
+    const say = (1 - loose) / (loose + (d < w + 1 ? 1e-6 : 1e-3));
+    free *= loose; sum += say; y += say * (p.y - 0.35);
+  }
+  return sum ? mix(y / sum, wild, free) : wild;
 }
 
 // ---------- Side roads ----------
@@ -176,7 +235,7 @@ export const JUNCTIONS = [];
 for (const t of TOWNS) for (const f of t.size === 3 ? [0.3, 0.72] : t.size === 2 ? [0.5] : []) {
   for (const nudge of [0, 40, -40, 80, -80]) {
     const s = Math.round((t.from + (t.to - t.from) * f + nudge) / STEP) * STEP, w = halfWidth(s), i = s / STEP;
-    if (s < t.from + 50 || s > t.to - 50 || narrow(s) || Math.abs(road[i].grade) > 0.05 || JUNCTIONS.some(j => Math.abs(j.s - s) < 130)) continue;
+    if (s < t.from + 50 || s > t.to - 50 || narrow(s) || forkNear(s, 150) || Math.abs(road[i].grade) > 0.05 || JUNCTIONS.some(j => Math.abs(j.s - s) < 130)) continue;
     const arms = [-1, 1].map(side => {
       const pts = [];
       for (let lat = w - 0.3; lat < 112; lat += STEP) { const { x, z } = point(s, side * lat); pts.push({ x, z }); }
@@ -205,7 +264,8 @@ for (const v of VILLAGES) {
 }
 // Where a side road joins, the strip between the carriageways is paved over
 const OPEN = new Set();
-for (const { s, half } of SIDES) for (let i = 0; i < N; i++) if (Math.abs(i * STEP + STEP / 2 - s) < half + 3) OPEN.add(i);
+const MOUTHS = [...SIDES, ...FORKS];
+for (const { s, half } of MOUTHS) for (let i = Math.floor((s - half - 8) / STEP); i <= (s + half + 8) / STEP; i++) if (Math.abs(i * STEP + STEP / 2 - s) < half + 3) OPEN.add(i);
 export const openAt = s => OPEN.has(Math.floor(s / STEP));
 // Nearest place on a side road within 32 m: distance from its middle and height there
 export function sideAt(x, z) {
@@ -286,26 +346,28 @@ export function slope(x, z) {
 // ---------- Beside the road ----------
 // What each bend allows, found once from the shape of the road and marked a little before it begins
 const CALM = [[300, 110], [160, 90], [95, 70], [0, 50]];
-const BEND = road.map((p, i) => { const a = road[Math.max(0, i - 5)], b = road[Math.min(N - 1, i + 5)], r = 10 * STEP / (Math.abs(a.dx * b.dz - a.dz * b.dx) || 1e-9); return CALM.find(q => r > q[0])[1]; });
+const BEND = road.map((p, i) => { const a = P(i - 5), b = P(i + 5), r = 10 * STEP / (Math.abs(a.dx * b.dz - a.dz * b.dx) || 1e-9); return CALM.find(q => r > q[0])[1]; });
 const LIMIT = road.map((_, i) => {
   const s = i * STEP, t = townAt(s);
   let v = t ? (t.city ? 50 : 70) : narrow(s) > 0.5 ? 90 : 110;
-  for (let k = Math.max(0, i - 20); k <= Math.min(N - 1, i + 20); k++) v = Math.min(v, BEND[k]);
+  for (let k = i - 20; k <= i + 20; k++) if (road[k]) v = Math.min(v, BEND[k]);
+  if (FORKS.some(l => Math.abs(l.end - s) < 100)) v = Math.min(v, 50); // about to meet the main road
+  if (FORKS.some(l => Math.abs(l.s - s) < 130)) v = Math.min(v, 70);
   return v;
 });
-export const limitAt = s => LIMIT[clamp(Math.round(s / STEP), 0, N - 1)];
-// Country by country: what grows where. The road runs east all the way, so x tells the regions apart
+export const limitAt = s => LIMIT[Math.round(fix(s) / STEP)];
+// Country by country: what grows where. The main road runs east all the way, so x tells most regions apart
 const placeX = name => PLACES.find(p => p.name === name).x;
-const FIGS = placeX('ORTAKLAR'), COTTON = placeX('NAZİLLİ'), VINES = placeX('SARAYKÖY'), STEPPE = placeX('BOZKURT'), ROSES = placeX('KEÇİBORLU') - 500;
-export const regionAt = x => (x < FIGS ? 'olive' : x < COTTON ? 'fig' : x < VINES ? 'cotton' : x < STEPPE ? 'vine' : x < ROSES ? 'steppe' : 'rose');
+const FIGS = placeX('ORTAKLAR'), COTTON = placeX('NAZİLLİ'), VINES = placeX('SARAYKÖY'), STEPPE = placeX('BOZKURT'), ROSES = placeX('KEÇİBORLU') - 500, APPLES = placeX('ISPARTA') + 450, SOUTH = PLACES.find(p => p.name === 'BURDUR').z - 250;
+export const regionAt = (x, z = 0) => (x > ROSES && z > SOUTH ? 'steppe' : x > APPLES ? 'apple' : x < FIGS ? 'olive' : x < COTTON ? 'fig' : x < VINES ? 'cotton' : x < STEPPE ? 'vine' : x < ROSES ? 'steppe' : 'rose');
 
 // Guard rails where the ground falls away: [first, last, side] in road points
 export const RAILS = [];
-for (const side of [-1, 1]) {
+for (const run of RUNS) for (const side of [-1, 1]) {
   let from = -1;
-  for (let i = 0; i <= N; i++) {
-    const s = i * STEP, q = i < N && point(s, side * (halfWidth(s) + 30));
-    const steep = q && !townAt(s) && !narrow(s) && !SIDES.some(r => r.side === side && Math.abs(r.s - s) < 16) && road[i].y - terrain(q.x, q.z) > 2.2;
+  for (let i = run.first; i <= run.last + 1; i++) {
+    const s = i * STEP, q = i <= run.last && point(s, side * (halfWidth(s) + 30));
+    const steep = q && !townAt(s) && (!narrow(s) || run.id) && !FORKS.some(l => Math.abs(l.end - s) < 60) && !MOUTHS.some(r => r.side === side && Math.abs(r.s - s) < 16) && road[i].y - terrain(q.x, q.z) > 2.2;
     if (steep && from < 0) from = i;
     if (!steep && from >= 0) { if (i - from > 8) RAILS.push([from, i - 1, side]); from = -1; }
   }
@@ -316,7 +378,7 @@ export const RAIL = 0.35;  // how far outside the shoulder the rail stands
 const railAt = (i, side) => RAILS.some(([a, b, k]) => k === side && i >= a && i <= b);
 
 // Whether a telephone pole stands at s; the wires skip the gaps
-export const poleAt = s => { const p = point(s, halfWidth(s) + 9), q = sideAt(p.x, p.z); return !townAt(s)?.city && !bayAt(s, 1) && !(q && q.d < q.half + 1); };
+export const poleAt = s => { const p = point(s, halfWidth(s) + 9), q = sideAt(p.x, p.z); return !townAt(s)?.city && !bayAt(s, 1) && !(q && q.d < q.half + 1) && !crossed(p.x, p.z, s, 3); };
 
 // Things standing on the land, by chunk: { kind, x, z, y, h, r, ... }; r is what a car runs into
 export const chunkKey = (x, z) => key(Math.floor(x / CHUNK), Math.floor(z / CHUNK));
@@ -381,50 +443,66 @@ const around = (x, z) => { const out = []; for (let i = -1; i <= 1; i++) for (le
   // ---------- Signs, sized and placed by the KGM standard ----------
   // Discs are 90 cm on open divided roads and 60 cm in town; the lower edge hangs 1.5 m up, 2.2 m in town
   const sign = (s, dir, o) => {
-    if (s < 6 || s > LENGTH - 6) return false;
+    const run = runOf(s);
+    if (s < run.from + 6 || s > run.to - 6) return false;
     for (const nudge of [0, -14, 14, -28, 28, ...(o.type === 'town' ? [-42, 42, -56, 56] : [])]) {
       const u = s + nudge, wide = o.wide || 1, lat = dir * (halfWidth(u) + 1.5 + wide / 2), p = point(u, lat);
-      if (o.fits && !o.fits(u) || bayAt(u, dir) || onSide(p.x, p.z, wide / 2 + 1.5) || around(p.x, p.z).some(q => Math.hypot(q.x - p.x, q.z - p.z) < (q.kind === 'sign' ? 9 : q.r ? 2.5 + wide / 2 : 0))) continue;
+      if (o.fits && !o.fits(u) || bayAt(u, dir) || onSide(p.x, p.z, wide / 2 + 1.5) || crossed(p.x, p.z, u, wide / 2 + 2) || around(p.x, p.z).some(q => Math.hypot(q.x - p.x, q.z - p.z) < (q.kind === 'sign' ? 9 : q.r ? 2.5 + wide / 2 : 0))) continue;
       stand({ kind: 'sign', x: p.x, z: p.z, h: heading(u, dir), r: 0.15, s: u, dir, town: !!townAt(u), ...o });
       return true;
     }
     return false;
   };
   const LETTER = 0.3, wideOf = (text, h = LETTER) => (text.length * 6 - 1) * h / 7 + 0.55;
-  for (const dir of [1, -1]) {
-    const ahead = [...TOWNS].sort((a, b) => (a.s - b.s) * dir);
+  // Direction signs at the forks come first, so that nothing takes their place: a board on the way there and an arrow at the turn
+  for (const l of FORKS) {
+    const km = d => Math.max(1, Math.round(d * SCALE / 1000)), main = d => goals(l.s, d, 0), off = goals(l.end, l.out, 0);
+    const rows = (list, turn) => list.map(q => [q.name, km(q.d), turn]), board = (s, dir, all) => sign(s, dir, { type: 'fork', rows: all, wide: Math.max(...all.map(q => wideOf(q[0] + '      '))) + 0.45 });
+    for (const dir of [1, -1]) {
+      const turn = l.side === dir ? 1 : -1, name = off[0].name;
+      board(l.s - dir * 130, dir, [...rows(main(dir), 0), ...rows(off, turn)]);
+      sign(l.s - dir * 22, dir, { type: 'point', text: name, km: String(km(off[0].d)), right: turn > 0, wide: wideOf(name + '     ', 0.26) + 0.4 });
+    }
+    board(l.end + l.out * 75, -l.out, [...rows(main(-l.side), -1), ...rows(main(l.side), 1)]);
+    sign(l.end + l.out * 9, -l.out, { type: 'stop', size: 0.9, text: 'DUR' });
+  }
+  for (const run of RUNS) for (const dir of [1, -1]) {
+    const ahead = [...STOPS[run.id]].sort((a, b) => (a.s - b.s) * dir);
     ahead.forEach((t, i) => {
+      if (t.beyond) return;
       const enter = dir > 0 ? t.from : t.to, leave = dir > 0 ? t.to : t.from;
       sign(enter, dir, { type: 'town', text: t.name, wide: wideOf(t.name) });
-      if (leave > 20 && leave < LENGTH - 20) sign(leave, dir, { type: 'end', text: t.name, wide: wideOf(t.name) });
+      if (leave > run.from + 20 && leave < run.to - 20) sign(leave, dir, { type: 'end', text: t.name, wide: wideOf(t.name) });
       // Distances after every district: the next district, the next province, the end of the route
       if (t.size < 2) return;
       const rest = ahead.slice(i + 1), rows = [rest.find(q => q.size > 1), rest.find(q => q.size > 2), rest.at(-1)].filter((q, k, all) => q && all.indexOf(q) === k);
-      if (rows.length) sign(leave + dir * 55, dir, { type: 'far', rows: rows.map(q => [q.name, Math.round(Math.abs(q.s - leave) * SCALE / 1000)]), text: 'D' + numberAt(clamp(leave + dir * 55, 0, LENGTH)), wide: Math.max(...rows.map(q => wideOf(q.name + '     '))) });
+      if (rows.length) sign(leave + dir * 55, dir, { type: 'far', rows: rows.map(q => [q.name, Math.round(Math.abs(q.s - leave) * SCALE / 1000)]), text: 'D' + numberAt(fix(leave + dir * 55)), wide: Math.max(...rows.map(q => wideOf(q.name + '     '))) });
     });
     // Speed limits where they change
-    for (let i = dir > 0 ? 2 : N - 3, last = 0, put = -1e9; i > 0 && i < N - 1; i += dir) {
+    for (let i = dir > 0 ? run.first + 2 : run.last - 2, last = 0, put = -1e9; i > run.first && i < run.last; i += dir) {
       const v = LIMIT[i], s = i * STEP;
       if (v === last || Math.abs(s - put) < 34) continue;
       if (sign(s + dir * 8, dir, { type: 'limit', text: String(v), fits: u => limitAt(u + 12 * dir) === v, size: townAt(s) || narrow(s) > 0.5 ? 0.6 : 0.9 })) { last = v; put = s; }
     }
     // Bends and steep grades, 60 m ahead of them
-    for (let i = 20, put = -1e9; i < N - 20; i++) {
-      const s = i * STEP, k = dir > 0 ? i : N - 1 - i, at = k * STEP;
+    const n = run.last - run.first;
+    for (let i = 20, put = -1e9; i < n - 20; i++) {
+      const s = i * STEP, k = dir > 0 ? run.first + i : run.last - i, at = k * STEP;
       if (s - put < 260 || BEND[k] > 70) continue;
-      const a = road[clamp(k - 5, 0, N - 1)], b = road[clamp(k + 5, 0, N - 1)], right = (a.dx * b.dz - a.dz * b.dx) * dir > 0;
+      const a = P(k - 5), b = P(k + 5), right = (a.dx * b.dz - a.dz * b.dx) * dir > 0;
       if (sign(at - dir * 60, dir, { type: 'bend', right, size: townAt(at) ? 0.9 : 1.35 })) put = s;
     }
-    for (let i = 20, put = -1e9; i < N - 40; i++) {
-      const s = i * STEP, k = dir > 0 ? i : N - 1 - i;
+    for (let i = 20, put = -1e9; i < n - 40; i++) {
+      const s = i * STEP, k = dir > 0 ? run.first + i : run.last - i;
       let g = 0;
-      for (let n = 0; n < 30; n++) g += road[clamp(k + n * dir, 0, N - 1)].grade * dir / 30;
+      for (let n = 0; n < 30; n++) g += P(k + n * dir).grade * dir / 30;
       if (s - put < 900 || Math.abs(g) < 0.055) continue;
       if (sign(k * STEP - dir * 40, dir, { type: 'grade', up: g > 0, text: '%' + Math.round(Math.abs(g) * 100), size: 1.35 })) put = s;
     }
-    for (const b of BAYS) if (b.side === dir) sign(b.s - dir * 105, dir, { type: b.kind, wide: 0.9 });
-    for (const q of SIDES) if (!q.street) sign(q.s - dir * 13, dir, { type: 'village', text: q.name, km: String(Math.max(1, Math.round(q.pts.length * STEP * SCALE / 1000))), right: q.side === dir, wide: wideOf(q.name + '     ', 0.2) + 0.3 });
-    for (const j of JUNCTIONS) {
+    const here = q => runOf(q.s) === run;
+    for (const b of BAYS) if (here(b) && b.side === dir) sign(b.s - dir * 105, dir, { type: b.kind, wide: 0.9 });
+    for (const q of SIDES) if (here(q) && !q.street) sign(q.s - dir * 13, dir, { type: 'village', text: q.name, km: String(Math.max(1, Math.round(q.pts.length * STEP * SCALE / 1000))), right: q.side === dir, wide: wideOf(q.name + '     ', 0.2) + 0.3 });
+    for (const j of JUNCTIONS) if (here(j)) {
       sign(j.s - dir * 75, dir, { type: 'lights', size: 0.9 });
       const s = j.s - dir * 15, p = point(s, dir * (halfWidth(s) + 0.9));
       const o = { kind: 'signal', x: p.x, z: p.z, h: heading(s, dir), r: 0.15, j, dir };
@@ -433,24 +511,24 @@ const around = (x, z) => { const out = []; for (let i = -1; i <= 1; i++) for (le
   }
   for (const q of SIDES) if (!q.street) { const p = q.pts[2]; stand({ kind: 'sign', type: 'stop', x: p.x + p.dz * 4, z: p.z - p.dx * 4, h: Math.atan2(-p.dx, p.dz), r: 0.15, size: 0.75, text: 'DUR' }); }
   for (const j of JUNCTIONS) { const p = point(j.s, 0); stand({ kind: 'zebra', x: p.x, z: p.z, h: 0, r: 0, j }); }
-  for (let s = 14; s < LENGTH; s += 34) {
+  for (const run of RUNS) for (let s = run.from + 14; s < run.to; s += 34) {
     const t = townAt(s), w = halfWidth(s), h = heading(s);
-    if (t?.city) for (const k of [-1, 1]) { const p = point(s, k * (w + 1.2)); if (!onSide(p.x, p.z, 1) && !around(p.x, p.z).some(q => q.r && Math.hypot(q.x - p.x, q.z - p.z) < 3)) stand({ kind: 'lamp', x: p.x, z: p.z, h: h - k * Math.PI / 2, r: 0.18 }); }
+    if (t?.city) for (const k of [-1, 1]) { const p = point(s, k * (w + 1.2)); if (!onSide(p.x, p.z, 1) && !crossed(p.x, p.z, s, 1.5) && !around(p.x, p.z).some(q => q.r && Math.hypot(q.x - p.x, q.z - p.z) < 3)) stand({ kind: 'lamp', x: p.x, z: p.z, h: h - k * Math.PI / 2, r: 0.18 }); }
     else { const p = point(s, w + 9); if (poleAt(s)) stand({ kind: 'pole', x: p.x, z: p.z, h, r: 0.2, s }); }
   }
-  for (let s = 40; s < LENGTH; s += 7) {
+  for (const run of RUNS) for (let s = run.from + 40; s < run.to; s += 7) {
     const t = townAt(s), up = road[Math.floor(s / STEP)].y * RISE;
     for (const k of [-1, 1]) {
       if (rng() > (t ? 0.16 : 0.2)) continue;
       const lat = k * (halfWidth(s) + 7 + rng() ** 1.6 * 44), p = point(s, lat), q = project(p.x, p.z);
       if (q && Math.abs(q.lat) < halfWidth(q.s) + 5 || onSide(p.x, p.z, 3) || bayAt(s, k) || water(p.x, p.z) || around(p.x, p.z).some(o => o.kind === 'sign' && Math.hypot(o.x - p.x, o.z - p.z) < 7 || o.w && Math.hypot(o.x - p.x, o.z - p.z) < o.w * 0.8 + 1)) continue;
-      const kind = up < 450 ? pick(regionAt(p.x) === 'olive' ? ['olive', 'olive', 'poplar', 'pine'] : ['fig', 'fig', 'poplar', 'olive']) : up < 750 ? pick(['pine', 'pine', 'bush', 'poplar']) : pick(['bush', 'bush', 'poplar', 'pine']);
+      const kind = regionAt(p.x, p.z) === 'apple' && up < 1100 ? pick(['apple', 'apple', 'poplar', 'bush']) : up < 450 ? pick(regionAt(p.x) === 'olive' ? ['olive', 'olive', 'poplar', 'pine'] : ['fig', 'fig', 'poplar', 'olive']) : up < 750 ? pick(['pine', 'pine', 'bush', 'poplar']) : pick(['bush', 'bush', 'poplar', 'pine']);
       stand({ kind, x: p.x, z: p.z, h: rng() * 6, size: 0.8 + rng() * 0.5, r: kind === 'bush' ? 0 : 0.35 });
       if (kind === 'poplar') for (let n = 1; n < 4; n++) { const e = point(s + n * 5, lat); if (!onSide(e.x, e.z, 3) && !bayAt(s + n * 5, k) && !around(e.x, e.z).some(o => o.w && Math.hypot(o.x - e.x, o.z - e.z) < o.w * 0.8 + 1)) stand({ kind, x: e.x, z: e.z, h: n, size: 0.8 + rng() * 0.5, r: 0.35 }); }
     }
   }
   // Low planting between the carriageways
-  for (let s = 30; s < LENGTH - 20; s += 9) { if (narrow(s) || SIDES.some(r => Math.abs(r.s - s) < 14)) continue; const p = point(s, (rng() - 0.5) * 1.2); stand({ kind: 'bush', x: p.x, z: p.z, h: rng() * 6, size: 0.42 + rng() * 0.2, r: 0 }); }
+  for (const run of RUNS) for (let s = run.from + 30; s < run.to - 20; s += 9) { if (narrow(s) || MOUTHS.some(r => Math.abs(r.s - s) < 14)) continue; const p = point(s, (rng() - 0.5) * 1.2); stand({ kind: 'bush', x: p.x, z: p.z, h: rng() * 6, size: 0.42 + rng() * 0.2, r: 0 }); }
 }
 
 // Trees and scrub away from the road, made up when a chunk is first looked at
@@ -460,10 +538,10 @@ export function objects(ci, cj) {
   if (planted.has(k)) return list;
   planted.add(k);
   const rng = makeRng((ci + 999) * 7919 + cj + 999), x0 = ci * CHUNK, z0 = cj * CHUNK, up = natural(x0 + 80, z0 + 80) * RISE;
-  const region = regionAt(x0 + 80), wood = noise(ci * 0.37 + 5, cj * 0.37) > 0.05 && up > 500 && up < 1700, n = wood ? 26 : up < 1900 ? 9 : 2;
+  const region = regionAt(x0 + 80, z0 + 80), wood = noise(ci * 0.37 + 5, cj * 0.37) > 0.05 && up > 500 && up < 1700, n = wood ? 26 : up < 1900 ? 9 : 2;
   // Orchards in rows on the plain
-  const grove = !wood && { olive: 'olive', fig: 'fig' }[region];
-  if (grove && up < 400 && noise(ci * 0.61, cj * 0.61 + 9) > 0) {
+  const grove = !wood && { olive: 'olive', fig: 'fig', apple: 'apple' }[region];
+  if (grove && up < (region === 'apple' ? 1080 : 400) && noise(ci * 0.61, cj * 0.61 + 9) > 0) {
     for (let u = 8; u < CHUNK; u += 13) for (let v = 8; v < CHUNK; v += 13) {
       const x = x0 + u + rng() * 1.5, z = z0 + v + rng() * 1.5;
       if (rng() < 0.08 || project(x, z) || sideAt(x, z) || water(x, z) || list.some(o => o.w && Math.hypot(o.x - x, o.z - z) < o.w)) continue;

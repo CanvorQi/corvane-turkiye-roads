@@ -1,11 +1,11 @@
 # Corvane: Türkiye Roads - Yapılacaklar
 
-Son güncelleme: 28 Aralık 2026, sürüm 0.5.3
+Son güncelleme: 28 Aralık 2026, sürüm 0.6
 
 ## Değişmeyen kararlar
 
 - Sakin uzun yol oyunu. Polis, görev, süre, para, yakıt, ceza ve hasar yok.
-- Rota: İzmir → Isparta, eski devlet yolu üzerinden (Selçuk, Aydın, Nazilli, Denizli, Çardak, Dinar, Keçiborlu).
+- Ana yol: İzmir → Isparta → Eğirdir, eski devlet yolu üzerinden (Selçuk, Aydın, Nazilli, Denizli, Çardak, Dinar, Keçiborlu). Öbür yollar buna halka olarak bağlanır.
 - Ölçek: yatay 1:10, dikey 1:3. Sol altta radar durur, M tam haritayı açar; rakım gösterilmez.
 - Bütün arabalar baştan açık. Vites türü (manuel/otomatik) modele bağlı.
 - Marka ve logolar kurgusal; gerçekleri izin ister.
@@ -72,6 +72,17 @@ Son güncelleme: 28 Aralık 2026, sürüm 0.5.3
 - [ ] Radyoyu, kornayı ve yağmur sesini dinleyerek onayla
 - [ ] Telefona selektör, uzun far ve kontak düğmesi (şimdilik yalnız klavyede)
 - [ ] İstasyon adlarına yayından önce resmî kayıtlardan bak
+
+## 6. Yol ağı
+
+- [x] Halka 3: Keçiborlu → Burdur → Çeltikçi → Ağlasun → Isparta, ayrıca Isparta → Eğirdir
+- [x] Kavşaklarda yön tabelaları ve ok levhaları
+- [x] Varış seçimi, haritada yol, dönüş uyarısı
+- [x] Trafik kavşaklarda sağa dönüyor
+- [ ] Trafik kavşaklarda sola da dönsün
+- [ ] Halka 1: Kuşadası, Söke, Ortaklar
+- [ ] Halka 2: Çine, Muğla, Tavas
+- [ ] Kavşakları ve Burdur yolunu oynayarak onayla
 
 ## Sonrası
 
