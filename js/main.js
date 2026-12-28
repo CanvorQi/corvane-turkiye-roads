@@ -16,20 +16,21 @@ import { PIXELS, loadSettings, settingsItems } from './settings.js';
 import { HEADS, LAMPS } from './signs.js';
 import { LEVELS, Traffic, asSeen, phase } from './traffic.js';
 import { vehicle } from './fleet.js';
+import { Life } from './life.js';
 
-export const VERSION = '1.0';
+export const VERSION = '1.3';
 const { CHUNK, JUNCTIONS, SIDES, STEP, TOWNS, road } = world;
 // Where a drive can begin
-const STARTS = ['İZMİR', 'SELÇUK', 'AYDIN', 'NAZİLLİ', 'DENİZLİ', 'ÇARDAK', 'DİNAR', 'KEÇİBORLU', 'ISPARTA', 'EĞİRDİR', 'BURDUR', 'ÇELTİKÇİ', 'AĞLASUN', 'SANDIKLI', 'AFYONKARAHİSAR', 'ŞUHUT', 'SENİRKENT', 'ULUBORLU', 'AKŞEHİR', 'ILGIN', 'KONYA', 'BEYŞEHİR', 'ŞARKİKARAAĞAÇ', 'GELENDOST', 'ÇUMRA', 'KARAMAN', 'BOZKIR', 'SEYDİŞEHİR'];
+const STARTS = ['İZMİR', 'SELÇUK', 'AYDIN', 'NAZİLLİ', 'DENİZLİ', 'ÇARDAK', 'DİNAR', 'KEÇİBORLU', 'ISPARTA', 'EĞİRDİR', 'BURDUR', 'ÇELTİKÇİ', 'AĞLASUN', 'SANDIKLI', 'AFYONKARAHİSAR', 'ŞUHUT', 'SENİRKENT', 'ULUBORLU', 'AKŞEHİR', 'ILGIN', 'KONYA', 'BEYŞEHİR', 'ŞARKİKARAAĞAÇ', 'GELENDOST', 'ÇUMRA', 'KARAMAN', 'BOZKIR', 'SEYDİŞEHİR', 'KUŞADASI', 'SÖKE', 'URLA', 'SEFERİHİSAR', 'ALAÇATI', 'ÇEŞME', 'AKSEKİ', 'MANAVGAT', 'SERİK', 'ANTALYA', 'BUCAK', 'ÇİNE', 'MUĞLA', 'TAVAS', 'KEMER', 'FİNİKE', 'KAŞ', 'FETHİYE', 'KÖYCEĞİZ', 'MANİSA', 'SALİHLİ', 'ALAŞEHİR'];
 const townOf = name => TOWNS.find(t => t.name === name), townSpot = name => world.PLACES.find(p => p.name === name);
 const FOV = 0.95, HEAD = -0.12, CHASE = 0, COCKPIT = 1, HOOD = 2;
 const SAVE = 'corvane-turkiye';
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-const VIEWS = ['DIŞ KAMERA', 'SÜRÜCÜ GÖZÜ', 'KAPUT KAMERASI'], KINDS = ['', 'KÖY', 'İLÇE MERKEZİ', 'İL MERKEZİ'];
+const VIEWS = ['DIŞ KAMERA', 'SÜRÜCÜ GÖZÜ', 'KAPUT KAMERASI'], KINDS = ['', 'KÖY', 'İLÇE MERKEZİ', 'İL MERKEZİ'], BELDE = ['ORTAKLAR', 'ALAÇATI', 'GÜMÜLDÜR', 'ÖZDERE', 'ILDIR', 'BALIKLIOVA', 'SİDE', 'KALKAN', 'GÖCEK', 'AKYAKA']; // BELDE: signposted like a district, but none
 
 const view = document.getElementById('view'), overlay = document.getElementById('hud');
-const settings = loadSettings(), hud = new Hud(overlay), audio = new Audio(), traffic = new Traffic();
+const settings = loadSettings(), hud = new Hud(overlay), audio = new Audio(), traffic = new Traffic(), life = new Life();
 let state = 'gate', items = [], selected = 0, panel = null, onRoad = false, intro = null;
 let car, dir = 1, at = null, clock = 0, notices = [], arrival = null, place0 = null, r, wheels;
 const cam = { view: CHASE, x: 0, y: 0, z: 0, h: 0, pitch: 0, swing: 0, look: 0 };
@@ -381,6 +382,7 @@ function falling(b, eye) {
 function others(eye, look, seen) {
   const fxs = [], dark = dusk(), side = [Math.cos(eye.h), Math.sin(eye.h)];
   if (sky.night > 0.3) for (const [x, y, z, own] of lampList) if (own) quad(fxs, [[x - side[0] * 0.2, y - 0.07, z - side[1] * 0.2], [x + side[0] * 0.2, y - 0.07, z + side[1] * 0.2], [x + side[0] * 0.2, y + 0.07, z + side[1] * 0.2], [x - side[0] * 0.2, y + 0.07, z - side[1] * 0.2]], T.GLOW, [1, 0.86, 0.58]);
+  life.show(clock, eye, Math.min(look.far, sky.far), seen, (name, make, x, y, z, h, pitch, roll) => { if (!meshes.has(name)) meshes.set(name, r.mesh(make())); r.draw(meshes.get(name), pose(x, y, z, h, pitch, roll)); });
   // Steam over the hot springs
   for (const o of world.SPRINGS) {
     if (Math.hypot(o.x - eye.x, o.z - eye.z) > Math.min(look.near, sky.far) || !seen(o, 20)) continue;
@@ -506,7 +508,7 @@ function advance(dt, controls) {
   traffic.step(dt, seen());
   for (let k = 0; k < n; k++) {
     step(car, dt / n, controls, land);
-    const hit = Math.max(world.collide(car), traffic.collide(car));
+    const hit = Math.max(world.collide(car), traffic.collide(car), life.collide(car));
     if (hit > 1.5) audio.thud(hit);
   }
   if (!running) car.rpm = 0;
@@ -519,13 +521,14 @@ function advance(dt, controls) {
   // Past either end, or far out in the fields
   const away = world.project(car.x, car.z) ? 0 : world.closest(car.x, car.z).d;
   if (away > 500) { recover(); say('YOLA GERİ DÖNDÜN'); } else if (away > 150 && quiet() && !world.sideAt(car.x, car.z) && !SIDES.some(q => Math.hypot(q.pts.at(-1).x - car.x, q.pts.at(-1).z - car.z) < 150)) say(input.touch ? 'YOLA DÖNMEK İÇİN: YOL' : 'YOLA DÖNMEK İÇİN: R');
-  if (quiet() && (dir > 0 && Math.abs(at.s - world.LENGTH) < 25 || dir < 0 && at.s < 25)) say(dir > 0 ? 'EĞİRDİR: YOLUN SONU' : 'İZMİR: YOLUN SONU');
+  const tip = world.TIPS.find(t => t.dir === dir && Math.abs(at.s - t.s) < 25);
+  if (tip && quiet()) say(world.townAt(tip.s - tip.dir * 8).name + ': YOLUN SONU');
 }
 
 // The sign with the name of the place, once on the way in
 function arrive(dt) {
   const t = world.townAt(at.s);
-  if (t && t.name !== place0) { place0 = t.name; arrival = { kind: KINDS[t.size], name: t.name, t: 4 }; }
+  if (t && t.name !== place0) { place0 = t.name; arrival = { kind: BELDE.includes(t.name) ? 'BELDE' : KINDS[t.size], name: t.name, t: 4 }; }
   if (!t) place0 = null;
   if (arrival && (arrival.t -= dt) <= 0) arrival = null;
 }
@@ -552,6 +555,7 @@ function render(dt, budget) {
   if (state !== 'drive') weather.wind += dt;
   if (state !== 'gate' && state !== 'intro' && state !== 'map' && state !== 'pick') {
     moveCamera(dt);
+    life.step(state === 'pause' ? 0 : dt, clock, car);
     stream(budget);
     const fov = (view.height > view.width ? FOV * 1.25 : FOV) * (cam.view === COCKPIT && !inMenu() ? 1.1 : 1);
     scene(cam, fov);
@@ -565,7 +569,7 @@ function render(dt, budget) {
   else if (state === 'map' || state === 'pick') hud.fullMap(car, input.touch, state === 'pick' ? { name: save.from, starts: STARTS } : null);
   else if (panel) hud.panel(panel, items, selected);
   else hud.drive({ car, at, dir, cars: traffic.all(), notices, arrival, clock, inside: cam.view === COCKPIT, screen: cam.view === COCKPIT ? navBox : null, when: showHour(hour) + '  ' + weather.temperature(hour, car.y) + ' C', blink: blinks(), beams: beams(), running });
-  audio.update(state === 'drive' ? car : null, inMenu() ? 'menu' : null, state === 'drive' ? rush() : 0, { station: onRoad ? STATIONS[save.station].id : null, rain: onRoad ? weather.rain * (1 - weather.snowAt(car.y)) : 0, inside: cam.view === COCKPIT, running, horn: state === 'drive' && (input.held('KeyH') || input.pressed('horn')) });
+  audio.update(state === 'drive' ? car : null, inMenu() ? 'menu' : null, state === 'drive' ? rush() : 0, { station: onRoad ? STATIONS[save.station].id : null, rain: onRoad ? weather.rain * (1 - weather.snowAt(car.y)) : 0, inside: cam.view === COCKPIT, running, shore: onRoad ? life.shore : 0, gulls: sky.night < 0.4 && weather.rain < 0.3, horn: state === 'drive' && (input.held('KeyH') || input.pressed('horn')) });
 }
 
 try {
@@ -575,7 +579,7 @@ try {
   applySettings();
   addEventListener('resize', resize);
   requestAnimationFrame(frame);
-  if (location.hash.startsWith('#debug')) window.game = { get car() { return car; }, get at() { return at; }, get state() { return state; }, cam, near, far, roads, sides, world, press, advance, render, place, hud, traffic, settings, applySettings, title, start, save, weather, set hour(v) { hour = v; }, get hour() { return hour; }, get gear() { return { signal, hazard, high, running, beams: beams(), wipe }; }, get items() { return items.map(i => i.label); } };
+  if (location.hash.startsWith('#debug')) window.game = { get car() { return car; }, get at() { return at; }, get state() { return state; }, cam, near, far, roads, sides, world, press, advance, render, place, hud, traffic, life, settings, applySettings, title, start, save, weather, set hour(v) { hour = v; }, get hour() { return hour; }, get gear() { return { signal, hazard, high, running, beams: beams(), wipe }; }, get items() { return items.map(i => i.label); } };
 } catch (e) {
   console.error(e);
   document.getElementById('error').hidden = false;

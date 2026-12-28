@@ -220,8 +220,8 @@ export class Hud {
   drive({ car, at, dir, cars, notices, arrival, clock, inside, screen, when, blink, beams, running }) {
     const { width: W, height: H } = this.canvas, portrait = H > W, r = portrait ? 26 : 32, town = townAt(at.s);
     // Where we are and what comes next, in real kilometres
-    const next = STOPS[runOf(at.s).id].filter(p => (p.s - at.s) * dir > (p.s ? 60 : -1) && p.name !== town?.name).sort((a, b) => (a.s - b.s) * dir)[0], number = numberAt(at.s), wide = number.length * 6 + 7;
-    this.plate(5, 5, wide, 13); this.text(number, 5 + (wide + 1) / 2, 8, WHITE, 1, 0.5, null);
+    const next = STOPS[runOf(at.s).id].filter(p => (p.s - at.s) * dir > (p.s ? 60 : -1) && p.name !== town?.name).sort((a, b) => (a.s - b.s) * dir)[0], number = numberAt(at.s), wide = number ? number.length * 6 + 7 : -3;
+    if (number) { this.plate(5, 5, wide, 13); this.text(number, 5 + (wide + 1) / 2, 8, WHITE, 1, 0.5, null); }
     if (next) { const s = `${next.name} ${Math.max(1, Math.round(Math.abs(next.s - at.s) * SCALE / 1000))} KM`; this.plate(wide + 8, 5, s.length * 6 + 9, 13, INK); this.text(s, wide + 13, 8, WHITE, 1, 0, null); }
 
     this.plate(W - when.length * 6 - 14, 5, when.length * 6 + 9, 13, INK); this.text(when, W - 9, 8, WHITE, 1, 1, null);

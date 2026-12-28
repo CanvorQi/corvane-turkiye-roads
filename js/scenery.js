@@ -328,6 +328,119 @@ const THINGS = {
       else { block(b, o, 5.6, 5.6, 0, 14, T.STONE, stone, 3, 3, u, v); quad(b, [at(u - 2.8, 14, v + 2.8), at(u + 2.8, 14, v + 2.8), at(u + 2.8, 14, v - 2.8), at(u - 2.8, 14, v - 2.8)], T.STONE, stone, 2, 2); }
     });
   },
+  // Alacati: a round stone mill with a cap of thatch; its sails turn, so life.js draws them
+  windmill(b, o) {
+    const wood = [0.46, 0.34, 0.24];
+    turned(b, o, [[4.2, -SINK], [3.9, 0], [3.5, 8.6], [0, 8.6]], 12, T.STONE, [0.95, 0.92, 0.84]);
+    turned(b, o, [[4, 8.4], [2.2, 10.4], [0, 11.6]], 12, T.BARK, [0.62, 0.5, 0.34]);
+    block(b, o, 1.3, 0.2, 0, 2.4, T.BARK, [0.2, 0.42, 0.6], 4, 4, 0, 3.85); block(b, o, 0.8, 0.2, 5, 6, T.GLASS, [1, 1, 1], 4, 4, 0, 3.62);
+    block(b, o, 0.4, 3, 8.5, 8.9, T.BARK, wood, 4, 4, 0, 4);
+  },
+  turbine(b, o) {
+    const white = [0.95, 0.96, 0.97];
+    turned(b, o, [[1.5, -SINK], [1.3, 0], [0.7, 44]], 8, T.WHITE, white);
+    block(b, o, 1.7, 4.6, 43.6, 45.4, T.WHITE, white, 8, 8, 0, 0.6);
+    turned(b, o, [[0.3, 43.8], [0.9, 44.5], [0.3, 45.2]], 6, T.WHITE, white, 0, 3.2);
+  },
+  // Side: the corner of the temple of Apollo that stands again, by the sea
+  temple(b, o) {
+    const marble = [0.95, 0.93, 0.87], at = block(b, o, 20, 12, -SINK, 1.4, T.STONE, marble, 4, 4);
+    quad(b, [at(-10, 1.4, 6), at(10, 1.4, 6), at(10, 1.4, -6), at(-10, 1.4, -6)], T.STONE, marble.map(v => v * 0.94), 4, 3);
+    const column = (u, v, h) => { block(b, o, 1.8, 1.8, 1.4, 1.8, T.STONE, marble, 4, 4, u, v); turned(b, o, [[0.7, 1.8], [0.58, h]], 10, T.STONE, marble, u, v); };
+    for (const [u, v] of [[-8.5, 4.6], [-4.6, 4.6], [-0.7, 4.6], [3.2, 4.6], [-8.5, 0.6]]) { column(u, v, 10.4); block(b, o, 1.7, 1.7, 10.4, 11.2, T.STONE, marble, 4, 4, u, v); }
+    block(b, o, 13.6, 1.7, 11.2, 12.8, T.STONE, marble, 4, 4, -2.7, 4.6); block(b, o, 1.7, 5.8, 11.2, 12.8, T.STONE, marble, 4, 4, -8.5, 2.6);
+    for (const e of [5.4, 3.8]) face(b, [at(-9.5, 12.8, e), at(4, 12.8, e), at(-2.7, 15.4, e), at(-9.5, 13.4, e)][e > 4.6 ? 'slice' : 'reverse'](), T.STONE, marble, 4, 1);
+    for (const [u, v, h] of [[7.4, 4.6, 3.4], [8.2, -3.8, 2.4], [-3, -4.4, 4.2]]) column(u, v, h);
+  },
+  // Aspendos: a long row of arches that carried water to the city
+  aqueduct(b, o) {
+    const stone = [0.76, 0.66, 0.52], n = 8;
+    for (let k = 0; k <= n; k++) { const h = k === 5 ? 9 : 13; block(b, o, 2.6, 4, -6, h, T.STONE, stone, 4, 4, -34 + k * 8.5); }
+    for (let k = 0; k < n; k++) {
+      if (k === 5) continue; // fallen
+      const u = -29.75 + k * 8.5;
+      for (const e of [-1, 1]) { block(b, o, 1.1, 3.8, 9.8, 13, T.STONE, stone, 4, 4, u + e * 2.45); block(b, o, 1.1, 3.8, 11.4, 13, T.STONE, stone, 4, 4, u + e * 1.4); }
+      const at = block(b, o, 8.5, 4, 13, 15.4, T.STONE, stone.map(v => v * 0.94), 4, 4, u); quad(b, [at(u - 4.25, 15.4, 2), at(u + 4.25, 15.4, 2), at(u + 4.25, 15.4, -2), at(u - 4.25, 15.4, -2)], T.STONE, stone, 3, 1);
+    }
+    block(b, o, 5, 5, -6, 22, T.STONE, stone, 4, 4, -34);
+  },
+  // Antalya: the three arches of Hadrian's gate between two towers
+  gate(b, o) {
+    const marble = [0.94, 0.91, 0.84], stone = [0.78, 0.69, 0.55];
+    for (const u of [-6.9, -2.3, 2.3, 6.9]) { block(b, o, 1.5, 4, -SINK, 6.2, T.STONE, marble, 3, 3, u); turned(b, o, [[0.36, 0], [0.3, 6]], 8, T.STONE, [0.97, 0.96, 0.93], u, 2.8); block(b, o, 1.1, 1.2, 6, 6.8, T.STONE, marble, 3, 3, u, 2.6); }
+    for (const u of [-4.6, 0, 4.6]) for (const e of [-1, 1]) block(b, o, 0.7, 3.8, 4.7, 6.2, T.STONE, marble, 3, 3, u + e * 1.25);
+    const at = block(b, o, 15.3, 4, 6.2, 9, T.STONE, marble, 3, 3); block(b, o, 15.9, 4.8, 8.3, 9, T.STONE, [0.97, 0.96, 0.93], 3, 3);
+    quad(b, [at(-8, 9, 2.4), at(8, 9, 2.4), at(8, 9, -2.4), at(-8, 9, -2.4)], T.STONE, marble, 4, 1);
+    for (const u of [-10.4, 10.4]) { block(b, o, 5.2, 5.6, -SINK, u < 0 ? 13 : 11.5, T.STONE, stone, 4, 4, u); for (const e of [-1, 0, 1]) block(b, o, 0.9, 5.6, u < 0 ? 13 : 11.5, u < 0 ? 14 : 12.5, T.STONE, stone, 4, 4, u + e * 2.1); }
+  },
+  greenhouse(b, o) {
+    const at = local(o), film = [0.86, 0.92, 0.93];
+    for (const v of [-6.6, 0, 6.6]) {
+      const arch = (u, k) => { const a = k / 6 * Math.PI; return at(u, 1.6 + Math.sin(a) * 2.3, v + Math.cos(a) * 3.3); };
+      block(b, o, 38, 6.6, -SINK, 1.6, T.WHITE, film, 38, 4, 0, v);
+      for (let i = 0; i < 6; i++) { const u = -19 + i * 6.33; for (let k = 0; k < 6; k++) quad(b, [arch(u, k), arch(u + 6.1, k), arch(u + 6.1, k + 1), arch(u, k + 1)], T.WHITE, film.map(q => q * (i % 2 ? 1 : 0.96)), 1, 1); for (let k = 0; k < 6; k++) quad(b, [arch(u + 6.1, k), arch(u + 6.33, k), arch(u + 6.33, k + 1), arch(u + 6.1, k + 1)], T.WHITE, [0.6, 0.64, 0.66], 1, 1); }
+      for (const u of [-19, 19]) for (let k = 0; k < 6; k++) face(b, [arch(u, k), arch(u, k + 1), at(u, 1.6, v), at(u, 1.6, v)], T.WHITE, film.map(q => q * 0.93), 1, 1);
+    }
+  },
+  // Manisa: the mosque of Murat, with a great dome between two minarets
+  muradiye(b, o) {
+    const stone = [0.9, 0.86, 0.77], lead = [0.56, 0.62, 0.68];
+    block(b, o, 20, 18, -SINK, 10, T.STONE, stone, 4, 4); block(b, o, 26, 6, -SINK, 6, T.STONE, stone, 4, 4, 0, 8);
+    turned(b, o, [[8.4, 10], [8.4, 12.4]], 16, T.STONE, stone); turned(b, o, [[8.7, 12.4], [8.1, 15.2], [6, 18], [3, 19.8], [0, 20.4]], 16, T.WHITE, lead); turned(b, o, [[0.15, 20.2], [0.15, 22.4]], 4, T.WHITE, [0.95, 0.8, 0.3]);
+    for (const u of [-10, -5, 0, 5, 10]) turned(b, o, [[2.3, 6], [2, 7.2], [1.1, 8.2], [0, 8.5]], 8, T.WHITE, lead, u, 8.4);
+    for (const u of [-12.5, 12.5]) { turned(b, o, [[1.5, -SINK], [1.5, 8], [1.05, 9.5], [1, 25], [1.9, 25.8], [1.9, 26.8], [0.9, 26.8], [0.9, 31]], 8, T.STONE, stone, u, 5); turned(b, o, [[1.1, 31], [0, 37]], 8, T.WHITE, lead, u, 5); }
+  },
+  // Sardes: the marble court of the gymnasium, two storeys of columns with a tall gate between them
+  sardes(b, o) {
+    const marble = [0.94, 0.91, 0.84], at = block(b, o, 36, 10, -SINK, 0.9, T.STONE, marble, 4, 4), row = [-16, -12.6, -9.2, -5.8, 5.8, 9.2, 12.6, 16];
+    quad(b, [at(-18, 0.9, 5), at(18, 0.9, 5), at(18, 0.9, -5), at(-18, 0.9, -5)], T.STONE, marble.map(v => v * 0.92), 6, 2);
+    for (const e of [-1, 1]) block(b, o, 11.6, 1.2, 0.9, 13.4, T.STONE, [0.85, 0.79, 0.68], 4, 4, e * 11, -2.4);
+    for (const u of row) for (const [y, h] of [[0.9, 5.6], [7.4, 4.8]]) { turned(b, o, [[0.5, y], [0.42, y + h]], 8, T.STONE, marble, u, 0.8); block(b, o, 1.2, 1.2, y + h, y + h + 0.5, T.STONE, marble, 4, 4, u, 0.8); }
+    for (const e of [-1, 1]) for (const y of [7, 12.7]) block(b, o, 12, 3.8, y, y + 0.7, T.STONE, marble, 4, 4, e * 11, -0.6);
+    for (const e of [-1, 1]) block(b, o, 1.6, 3.8, 0.9, 10.4, T.STONE, marble, 4, 4, e * 4.2, -0.6);
+    block(b, o, 10, 3.8, 10.4, 11.6, T.STONE, marble, 4, 4, 0, -0.6);
+    for (const e of [1.32, -2.52]) face(b, [at(-5.2, 11.6, e), at(5.2, 11.6, e), at(0, 14.6, e), at(0, 14.6, e)][e > 0 ? 'slice' : 'reverse'](), T.STONE, marble, 3, 1);
+    for (const [u, h] of [[-3, 1.6], [2.4, 2.8]]) turned(b, o, [[0.5, 0.9], [0.46, h]], 8, T.STONE, marble, u, 3.6);
+  },
+  // Yatagan: the power station with its striped chimneys and the slope that carries the coal
+  plant(b, o) {
+    const at = local(o), wall = [0.78, 0.78, 0.75];
+    for (const [w, d, h, u, v] of [[46, 13, 20, -10, 6], [46, 12, 30, -10, -7], [16, 12, 12, 30, 8]]) { block(b, o, w, d, -SINK, h, T.WHITE, wall, 12, 10, u, v); block(b, o, w, d + 0.08, h - 5, h - 3, T.GLASS, [1, 1, 1], 4, 1.4, u, v); quad(b, [at(u - w / 2, h, v + d / 2), at(u + w / 2, h, v + d / 2), at(u + w / 2, h, v - d / 2), at(u - w / 2, h, v - d / 2)], T.WHITE, [0.56, 0.57, 0.57]); }
+    for (const u of [22, 34]) for (let k = 0; k < 8; k++) turned(b, o, [[3 - k * 0.2, k ? k * 9 : -SINK], [2.8 - k * 0.2, k * 9 + 9]], 12, T.WHITE, k > 4 && k % 2 ? [0.8, 0.2, 0.16] : [0.87, 0.86, 0.83], u, -10);
+    for (const e of [-1, 1]) face(b, [at(38, 0, 8 + e * 1.4), at(13, 26, -7 + e * 1.4), at(13, 28.4, -7 + e * 1.4), at(38, 2.4, 8 + e * 1.4)][e < 0 ? 'slice' : 'reverse'](), T.WHITE, [0.5, 0.52, 0.54], 8, 1);
+    quad(b, [at(38, 2.4, 9.4), at(38, 2.4, 6.6), at(13, 28.4, -8.4), at(13, 28.4, -5.6)], T.WHITE, [0.44, 0.46, 0.48]);
+    turned(b, o, [[9, -SINK], [5, 3.4], [0, 5.6]], 10, T.SOIL, [0.16, 0.15, 0.15], 36, 15);
+    boardMesh(b, { ...o, name: 'TERMİK SANTRAL', x: at(-10, 0, 12.6)[0], z: at(-10, 0, 12.6)[2] }, 9, 18, 2, [0.14, 0.3, 0.5]);
+  },
+  // Lycia: the fronts of temples, cut into a cliff as tombs
+  tombs(b, o) {
+    const at = local(o), rock = [0.74, 0.64, 0.52], cut = [0.88, 0.79, 0.64], dark = [0.17, 0.14, 0.12];
+    [[-15, 12, 12, 8], [-5, 11, 19, 9], [6, 13, 22, 10], [16, 10, 13, 8], [1, 38, 8, 6]].forEach(([u, w, h, d], k) => { const c = rock.map(v => v * (0.92 + k % 3 * 0.05)); block(b, o, w, d, -SINK - 4, h, T.SOIL, c, 5, 5, u, -1 - d / 2 + 4); quad(b, [at(u - w / 2, h, 3), at(u + w / 2, h, 3), at(u + w / 2, h + 1.5, 3 - d), at(u - w / 2, h + 1.5, 3 - d)], T.SOIL, SCRUB, 3, 3); });
+    for (const [u, y, k] of [[6, 9.6, 1.5], [-5.4, 8.6, 1.15], [-15, 3, 1], [-9.5, 1, 0.8], [1.2, 1.2, 1], [15.6, 4.4, 1.05], [12, 0.9, 0.7]]) {
+      const p = (a, h, v) => at(u + a * k, y + h * k, 3.05 + v * k);
+      block(b, o, 5 * k, 0.9 * k, y - 0.5 * k, y, T.STONE, cut, 3, 3, u, 3.05 + 0.2 * k); quad(b, [p(-2.1, 0, 0), p(2.1, 0, 0), p(2.1, 3.6, 0), p(-2.1, 3.6, 0)], T.SOIL, cut.map(v => v * 0.8)); quad(b, [p(-0.65, 0, 0.05), p(0.65, 0, 0.05), p(0.65, 2.5, 0.05), p(-0.65, 2.5, 0.05)], T.WHITE, dark);
+      for (const e of [-2, -0.95, 0.95, 2]) block(b, o, 0.42 * k, 0.42 * k, y, y + 3.6 * k, T.STONE, cut, 3, 3, u + e * k, 3.05 + 0.4 * k);
+      block(b, o, 5 * k, 0.8 * k, y + 3.6 * k, y + 4.3 * k, T.STONE, cut, 3, 3, u, 3.05 + 0.3 * k); face(b, [p(-2.5, 4.3, 0.7), p(2.5, 4.3, 0.7), p(0, 5.7, 0.7), p(0, 5.7, 0.7)], T.STONE, cut, 2, 1);
+    }
+  },
+  // Kas: a Lycian coffin of stone on its base, with a lid like an upturned boat
+  lahit(b, o) {
+    const at = local(o), stone = [0.8, 0.74, 0.64];
+    block(b, o, 4, 2.8, -SINK, 0.5, T.STONE, stone, 3, 3); block(b, o, 3, 1.9, 0.5, 2.4, T.STONE, stone, 3, 3); block(b, o, 3.3, 2.1, 2.4, 2.7, T.STONE, stone, 3, 3); block(b, o, 2.7, 1.6, 2.7, 4.2, T.STONE, stone, 3, 3);
+    const lid = [[1, 4.2], [0.95, 5], [0.6, 5.8], [0, 6.2]];
+    for (let i = 1; i < 4; i++) { const [v0, y0] = lid[i - 1], [v1, y1] = lid[i]; face(b, [at(-1.6, y0, v0), at(1.6, y0, v0), at(1.6, y1, v1), at(-1.6, y1, v1)], T.STONE, stone, 2, 1); face(b, [at(1.6, y0, -v0), at(-1.6, y0, -v0), at(-1.6, y1, -v1), at(1.6, y1, -v1)], T.STONE, stone, 2, 1); for (const e of [-1, 1]) face(b, [at(e * 1.6, y0, -e * -v0), at(e * 1.6, y0, e * -v0), at(e * 1.6, y1, e * -v1), at(e * 1.6, y1, e * v1)], T.STONE, stone.map(q => q * 0.92), 1, 1); }
+  },
+  // A table of crates under a striped awning, the pile beside it, and the seller in the shade
+  stall(b, o) {
+    const at = local(o), sold = { KARPUZ: [[0.16, 0.4, 0.14], 0.24], PORTAKAL: [[0.98, 0.52, 0.06], 0.12], ELMA: [[0.8, 0.14, 0.1], 0.11] }[o.name], [skin, r] = sold;
+    for (const u of [-2.4, 2.4]) for (const v of [-1.2, 1.3]) block(b, o, 0.1, 0.1, -1, v > 0 ? 2.3 : 2.7, T.BARK, [0.5, 0.38, 0.27], 4, 4, u, v);
+    for (let k = 0; k < 8; k++) { const u = -2.6 + k * 0.65, c = k % 2 ? [0.95, 0.94, 0.9] : [0.82, 0.16, 0.13]; quad(b, [at(u, 2.3, 1.6), at(u + 0.65, 2.3, 1.6), at(u + 0.65, 2.75, -1.4), at(u, 2.75, -1.4)], T.CLOTH, c); quad(b, [at(u, 2, 1.62), at(u + 0.65, 2, 1.62), at(u + 0.65, 2.3, 1.6), at(u, 2.3, 1.6)], T.CLOTH, c); }
+    const ball = (u, y, v) => { turned(b, o, [[0, y - r], [r * 0.85, y - r * 0.5], [r * 0.85, y + r * 0.5], [0, y + r]], 5, T.WHITE, skin.map(q => q * (0.88 + Math.abs(u * 7 + v * 5) % 1 * 0.24)), u, v); };
+    for (let k = 0; k < 4; k++) { const u = -1.8 + k * 1.2, y = 0.75, c = [0.72, 0.54, 0.34]; block(b, o, 1.05, 1, -0.6, y, T.BARK, c, 4, 4, u, 0.6); quad(b, [at(u - 0.52, y, 1.1), at(u + 0.52, y, 1.1), at(u + 0.52, y, 0.1), at(u - 0.52, y, 0.1)], T.WHITE, skin.map(q => q * 0.7)); const n = r > 0.2 ? 2 : 3; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) ball(u + (i - (n - 1) / 2) * r * 2.2, y + r * 0.7, 0.6 + (j - (n - 1) / 2) * r * 2.2); }
+    if (r > 0.2) for (const [u, v, y] of [[3.3, 0.9, 0], [3.8, 1, 0], [3.5, 1.4, 0], [3.4, 0.4, 0], [3.9, 0.5, 0], [3.55, 1, 1], [3.7, 0.65, 1]]) ball(u, r + y * r * 1.7, v);
+    turned(b, o, [[0.24, 0.45], [0.2, 1.05], [0.06, 1.12]], 6, T.CLOTH, [0.3, 0.42, 0.56], 1.6, -0.7); turned(b, o, [[0.12, 1.1], [0.14, 1.28], [0, 1.4]], 6, T.WHITE, [0.78, 0.58, 0.44], 1.6, -0.7); block(b, o, 0.4, 0.4, 0, 0.45, T.BARK, [0.55, 0.4, 0.26], 4, 4, 1.6, -0.7);
+    boardMesh(b, { ...o, name: 'KÖY ' + o.name, x: at(0, 0, 1.66)[0], z: at(0, 0, 1.66)[2] }, 2.32, 3, 0.62, [0.12, 0.36, 0.2]);
+  },
   // Seydisehir: the long halls and striped chimneys of the aluminium works
   smelter(b, o) {
     const at = local(o), wall = [0.72, 0.75, 0.77];
@@ -397,7 +510,15 @@ const THINGS = {
   olive(b, o) { const k = o.size; turned(b, o, [[0.24 * k, -1], [0.2 * k, 1.3 * k]], 4, T.BARK, [0.42, 0.37, 0.31]); turned(b, o, [[0.5 * k, 1.1 * k], [2 * k, 2 * k], [1.9 * k, 3 * k], [0, 4.1 * k]], 6, T.LEAF, [0.5, 0.56, 0.38]); },
   fig(b, o) { const k = o.size; turned(b, o, [[0.2 * k, -1], [0.16 * k, 1.2 * k]], 4, T.BARK, [0.62, 0.58, 0.52]); turned(b, o, [[0.8 * k, 0.9 * k], [2.3 * k, 1.9 * k], [1.7 * k, 3.1 * k], [0, 3.7 * k]], 6, T.LEAF, [0.36, 0.54, 0.24]); },
   apple(b, o) { orchard(b, o, [0.8, 0.14, 0.1]); },
+  orange(b, o) { orchard(b, o, [0.98, 0.52, 0.06]); },
   cherry(b, o) { orchard(b, o, [0.55, 0.03, 0.1]); },
+  palm(b, o) {
+    const at = local(o), k = o.size, top = 7 * k;
+    turned(b, o, [[0.34 * k, -1], [0.24 * k, 1], [0.2 * k, top]], 6, T.BARK, [0.56, 0.45, 0.33]); turned(b, o, [[0.2 * k, top - 0.8 * k], [0.55 * k, top - 0.2 * k], [0, top + 0.3 * k]], 6, T.BARK, [0.5, 0.42, 0.24]);
+    for (let n = 0; n < 9; n++) { const a = n / 9 * 6.2832, on = (r, u, y) => at(Math.cos(a) * r - Math.sin(a) * u, top + y, Math.sin(a) * r + Math.cos(a) * u), w = 0.5 * k, c = n % 2 ? [0.34, 0.5, 0.22] : [0.4, 0.56, 0.26]; quad(b, [on(0, -0.1, 0), on(1.7 * k, -w, 0.7 * k), on(1.7 * k, w, 0.7 * k), on(0, 0.1, 0)], T.LEAF, c); quad(b, [on(1.7 * k, -w, 0.7 * k), on(3.3 * k, -0.08, -0.9 * k), on(3.3 * k, 0.08, -0.9 * k), on(1.7 * k, w, 0.7 * k)], T.LEAF, c); }
+  },
+  // A trellis of grapes, one length of a row
+  vine(b, o) { const at = local(o), k = o.size; for (const u of [-4, 0, 4]) block(b, o, 0.1, 0.1, -0.8, 1.6, T.BARK, [0.5, 0.4, 0.3], 4, 4, u); block(b, o, 11, 0.7 * k, 0.7, 1.7, T.LEAF, [0.42, 0.58, 0.24], 2, 1); quad(b, [at(-5.5, 1.7, 0.35 * k), at(5.5, 1.7, 0.35 * k), at(5.5, 1.7, -0.35 * k), at(-5.5, 1.7, -0.35 * k)], T.LEAF, [0.48, 0.64, 0.28], 5, 1); },
   bush(b, o) { const k = o.size; turned(b, o, [[0.7 * k, -0.3], [1 * k, 0.5 * k], [0, 1.3 * k]], 5, T.LEAF, [0.46, 0.5, 0.28]); },
 };
 export { chunkKey };

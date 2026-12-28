@@ -1,6 +1,6 @@
 # Corvane: Türkiye Roads - Yapılacaklar
 
-Son güncelleme: 28 Aralık 2026, sürüm 1.0
+Son güncelleme: 28 Aralık 2026, sürüm 1.3
 
 ## Değişmeyen kararlar
 
@@ -82,7 +82,7 @@ Son güncelleme: 28 Aralık 2026, sürüm 1.0
 - [x] Kavşaklarda yön tabelaları ve ok levhaları
 - [x] Başlangıç yola çıkmadan önce haritadan seçiliyor; varış seçimi ve dönüş uyarısı kaldırıldı
 - [x] Trafik kavşaklarda sağa dönüyor
-- [ ] Trafik kavşaklarda sola da dönsün
+- [x] Trafik kavşaklarda sola da dönüyor, karşıdan geleni bekliyor
 - [x] Harita aracı istenen sayıda yol ve kavşağı kaldırıyor
 - [x] Afyon halkası: Dinar → Sandıklı → Afyonkarahisar → Şuhut → Senirkent → Uluborlu → Keçiborlu öncesi
 - [x] Sandıklı → Şuhut ilçe yolu
@@ -95,8 +95,23 @@ Son güncelleme: 28 Aralık 2026, sürüm 1.0
 - [x] Karaman halkası: Konya → Çumra → Arıkören → Kılbasan → Karaman → Güneysınır → Bozkır → Seydişehir → Beyşehir
 - [x] Çatalhöyük, Binbirkilise, Karaman Kalesi, Seydişehir alüminyum fabrikası, elma bahçeleri, Bozkır bağları
 - [ ] Karaman halkasını oynayarak onayla
-- [ ] Halka 1: Kuşadası, Söke, Ortaklar
-- [ ] Halka 2: Çine, Muğla, Tavas
+- [x] Ege halkası: Selçuk → Kuşadası → Söke → Ortaklar
+- [x] Sahil yolu: İzmir → Güzelbahçe → Urla → Seferihisar → Gümüldür → Özdere → Kuşadası yolu
+- [x] Çeşme yolu: Urla → Alaçatı → Çeşme; dönüş için Alaçatı → Ildır → Balıklıova → Gülbahçe
+- [x] Alaçatı yel değirmenleri ve taş evleri, rüzgâr türbinleri, Çeşme Kalesi, palmiyeler
+- [ ] Ege yollarını oynayarak onayla
+- [x] Rüzgâr türbinleri ve değirmenler dönüyor
+- [x] Antalya halkası: Seydişehir → Akseki → Manavgat → Side → Serik → Antalya → Bucak → Çeltikçi
+- [x] Side Apollon Tapınağı, Aspendos su kemeri, Hadrian Kapısı, seralar, portakal bahçeleri
+- [x] Açılıştaki dünya hesabı yaklaşık %20 kısaldı
+- [ ] Antalya halkasını oynayarak onayla
+- [x] Muğla halkası: Aydın → Çine → Yatağan → Muğla → Kale → Tavas → Denizli
+- [x] Likya sahili: Antalya → Kemer → Finike → Demre → Kaş → Kalkan → Fethiye → Ortaca → Köyceğiz → Muğla
+- [x] Manisa yolu: İzmir → Manisa → Turgutlu → Salihli → Alaşehir → Sarıgöl → Sarayköy
+- [x] Muradiye Camii, Sardes, Yatağan santrali, Likya kaya mezarları ve lahitleri, üzüm bağları, çam ormanları
+- [x] Canlı yol: denizde tekneler, dalga ve martı sesi, koyun sürüleri, tarlada traktör, meyve tezgâhları
+- [ ] Muğla, Likya ve Manisa yollarını oynayarak onayla
+- [ ] Dalga ve martı sesini dinleyerek onayla
 - [ ] Kavşakları ve Burdur yolunu oynayarak onayla
 
 ## Sonrası

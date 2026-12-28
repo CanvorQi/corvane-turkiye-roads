@@ -14,6 +14,7 @@ export function phase(j, t) {
   return at < CYCLE[0] ? { light: 'green', left: CYCLE[0] - at } : at < CYCLE[0] + CYCLE[1] ? { light: 'amber', left: CYCLE[0] + CYCLE[1] - at } : { light: 'red', left: total - at };
 }
 
+const TWINS = new Map(FORKS.map(l => [l, FORKS.filter(q => runOf(q.s) === runOf(l.s) && Math.abs(q.s - l.s) < 40)])); // forks that share their stretch of road
 const across = (s, dir, k) => dir * mix(mix(Math.abs(lane(s, 1)), OVERTAKE, k), Math.abs(lane(s, 1)), narrow(s));
 
 export class Traffic {
@@ -79,6 +80,8 @@ export class Traffic {
     let gap = Infinity, v = 0, who = null;
     // Whoever is turning off still fills the lane being left for a moment
     const gone = this.cars.filter(o => o.turn && o !== c && o.turn.u < 0.75).map(o => ({ ...o.turn.was, v: o.v * 0.5, half: o.half, wide: o.wide }));
+    // and whoever turns left bars the lanes it crosses
+    for (const o of this.cars) if (o.turn?.left && o !== c && o.turn.u < 0.8) { const { l } = o.turn, w = halfWidth(l.s) / 2; const cut = o.turn.off ? 6 : 0; gone.push({ s: l.s - l.side * cut, lat: l.side * w, dir: l.side, v: 0, half: 3 + cut, wide: w - 0.5 }); }
     for (const o of player ? [...this.cars, ...gone, player] : gone.length ? [...this.cars, ...gone] : this.cars) {
       if (o === c || Math.min(Math.abs(o.lat - lat), Math.abs((o.to ?? o.lat) - lat)) > (o.wide + c.wide) * 1.05) continue;
       const d = (o.s - c.s) * c.dir * (back ? -1 : 1), free = d - o.half - c.half;
@@ -92,31 +95,42 @@ export class Traffic {
 
   // player: null, or { s, lat, dir, v, half, wide } from the car being driven
   step(dt, player) {
-    this.time += dt;
+    this.time += dt; this.dt = dt;
     for (const c of this.cars) this.drive(c, dt, player);
     for (const c of this.cars) this.put(c);
     this.crossing(dt, player);
   }
 
-  // Right turns where two roads meet. Returns the speed this allows, and starts the turn when the way is free
+  // Turns where two roads meet: right, or left across the other lanes. Returns the speed this allows, and starts the turn when the way is free
   fork(c, player) {
     let v = Infinity;
     c.bound = false;
     for (const l of FORKS) {
       const off = runOf(l.end) === runOf(c.s);
-      if (off ? c.dir === l.out : runOf(l.s) !== runOf(c.s) || c.dir !== l.side) continue;
+      if (off ? c.dir === l.out : runOf(l.s) !== runOf(c.s)) continue;
       const d = ((off ? l.end : l.s) - c.s) * c.dir;
       if (d < -2 || d > 230) continue;
-      if (!off && d > 60 && c.asked !== l) { c.asked = l; c.exit = !c.f.heavy && !c.f.build && this.rng() < 0.3; }
+      if (c.asked !== l && (off || d > 60)) {
+        const light = !c.f.heavy && !c.f.build, even = narrow(l.s) === narrow(l.s + 200 * c.dir) && narrow(l.s) === narrow(l.s - 200 * c.dir);
+        c.asked = l; c.delay = 0; c.exit = light && this.rng() < 0.3 && (c.dir === l.side || even); c.across = off && light && this.rng() < 0.4;
+      }
       if (!off && !(c.exit && c.asked === l)) continue;
-      c.bound = true;
-      const room = d - (off ? c.half + 4 : 12), dir = off ? l.side : l.out, s = off ? l.s + dir * 17 : l.end + dir * 13, others = player ? [...this.cars, player] : this.cars;
-      const free = !others.some(o => { if (o === c || runOf(o.s) !== runOf(s) || o.dir !== dir) return false; const gap = (s - o.s) * dir; return gap > -o.half - c.half - 4 && gap < (off ? 34 + o.v * 4 : 26) && (off ? Math.abs(o.lat) > 5 || (o.to !== undefined && Math.abs(o.to) > 5) : true); });
+      const left = off ? c.across : c.dir !== l.side, wide = left && !off && !narrow(l.s);
+      // Not over in the left lane in time, or kept waiting for too long: another day
+      if (left && (c.delay > 14 || wide && d < 40 && c.k < 0.9)) { if (off) c.across = false; else { c.exit = false; continue; } }
+      c.bound = left && !off ? 'left' : 'right';
+      c.blink = left ? 'left' : 'right';
+      const room = d - (off ? c.half + 4 : 12), dir = off ? (left ? -l.side : l.side) : l.out, s = off ? l.s + dir * 17 : l.end + dir * 13, others = player ? [...this.cars, player] : this.cars;
+      // Nobody else may be in the middle of a turn when somebody crosses, and those on the lanes to be crossed must be far enough away
+      const busy = this.cars.some(o => o !== c && o.turn && TWINS.get(l).includes(o.turn.l) && (left || o.turn.left));
+      const coming = left && others.some(o => { if (o === c || o.turn || runOf(o.s) !== runOf(l.s) || o.dir !== l.side) return false; const gap = (l.s - o.s) * o.dir; return gap > -o.half - 9 && gap < 30 + o.v * 7; });
+      const free = !busy && !coming && !others.some(o => { if (o === c || runOf(o.s) !== runOf(s) || o.dir !== dir) return false; const gap = (s - o.s) * dir; return gap > -o.half - c.half - 4 && gap < (off ? 34 + o.v * 4 : 26) && (off ? Math.abs(o.lat) > 5 || (o.to !== undefined && Math.abs(o.to) > 5) : true); });
       v = Math.min(v, Math.sqrt((free ? 25 : 0) + 2 * 1.5 * Math.max(0, room)));
-      if (free && room < 0.6 && c.k < 0.05 && !c.shock) {
+      if (left && !free && room < 3) c.delay += this.dt;
+      if (free && room < 0.6 && (wide ? c.k > 0.9 : c.k < 0.05) && !c.shock) {
         const p2 = point(s, across(s, dir, 0)), p0 = { x: c.x, y: c.y, z: c.z }, sin = Math.sin(c.h), cos = -Math.cos(c.h), reach = (p2.x - c.x) * sin + (p2.z - c.z) * cos, p1 = { x: c.x + sin * reach, z: c.z + cos * reach };
         const long = (Math.hypot(p1.x - p0.x, p1.z - p0.z) + Math.hypot(p2.x - p1.x, p2.z - p1.z)) * 0.5 + Math.hypot(p2.x - p0.x, p2.z - p0.z) * 0.5;
-        c.turn = { p0, p1, p2, u: 0, long, s, was: { s: c.s, lat: c.lat, dir: c.dir } };
+        c.turn = { l, left, off, p0, p1, p2, u: 0, long, s, was: { s: c.s, lat: c.lat, dir: c.dir } };
         Object.assign(c, { dir, s: s - dir * long, k: 0, want: 0, off: 0, lean: 0, exit: false, pass: false });
         return v;
       }
@@ -132,7 +146,7 @@ export class Traffic {
     c.s += c.v * c.dir * dt; q.u += c.v * dt / q.long;
     // The path is quicker at one end than at the other, which hardly shows at this speed
     if (q.u >= 1) { c.s = q.s; c.turn = null; c.asked = null; }
-    c.left = c.shock > 0; c.right = true;
+    c.left = c.shock > 0 || q.left; c.right = c.shock > 0 || !q.left;
   }
 
   drive(c, dt, player) {
@@ -166,7 +180,8 @@ export class Traffic {
     if (c.think < 0 && !c.shock) {
       c.think = 0.8 + this.rng() * 0.6;
       const free = (lat, gap) => { const p = this.look(c, lat, player), q = this.look(c, lat, player, true); return p.gap > gap && (q.gap > 9 + Math.max(0, q.v - c.v) * 3.5); };
-      if (closing || c.bound) c.want = 0;
+      if (c.bound === 'left' && !narrow(c.s)) { if (free(left, 8)) c.want = 1; }
+      else if (closing || c.bound) c.want = 0;
       else if (c.want === 0 && !c.yield && ahead.who && ahead.gap < 26 + c.v * 1.3 && ahead.v < v0 - 2 && !c.held && !f.build && free(left, 12 + c.v * 0.9)) c.want = 1;
       else if (c.want === 1 && free(right, c.yield ? 6 + c.v * 0.6 : 22 + c.v * 1.6)) c.want = 0;
       else if (c.want === 1 && c.k < 0.05 && !free(left, 8)) c.want = 0;
@@ -187,7 +202,7 @@ export class Traffic {
       if (c.pass) goal = clamp(player.lat - Math.sign(player.lat || c.dir) * (player.wide + c.wide + 0.9) - across(c.s, c.dir, c.k), -4.4, 4.4);
     }
     // Signals: left to overtake, right to come back
-    c.left = c.shock > 0 || !!c.pass || c.want > c.k + 0.02; c.right = c.shock > 0 || c.want < c.k - 0.02 || c.bound;
+    c.left = c.shock > 0 || !!c.pass || c.want > c.k + 0.02 || c.bound && c.blink === 'left'; c.right = c.shock > 0 || c.want < c.k - 0.02 || c.bound && c.blink === 'right';
     c.off += clamp(goal - c.off, -dt, dt) * (c.shock ? 0 : 1);
     c.lean = clamp((across(c.s, c.dir, c.k) + c.off - was) / dt / Math.max(4, c.v) * -0.5, -0.2, 0.2) * (narrow(c.s) ? 0.3 : 1);
   }

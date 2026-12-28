@@ -42,6 +42,7 @@ export class Audio {
     for (const f of [392, 494]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(mouth); o.start(); }
     this.drops = this.loop('highpass', 2600, 0.4);
     this.patter = this.loop('bandpass', 900, 0.6);
+    this.surf = this.loop('lowpass', 480, 0.4); this.foam = this.loop('bandpass', 2100, 0.5); this.cry = 3;
   }
 
   gain(v) { const g = this.ctx.createGain(); g.gain.value = v; return g; }
@@ -66,8 +67,8 @@ export class Audio {
   }
 
   // Called every frame with the car, or null for silence. mood names the music; rush: 0..1, another car sweeping past;
-  // station: what the radio plays; rain: 0..1; inside: heard from the driver's seat
-  update(c, mood = null, rush = 0, { station = null, rain = 0, inside = false, running = true, horn = false } = {}) {
+  // shore: 0..1, how near the sea is; station: what the radio plays; rain: 0..1; inside: heard from the driver's seat
+  update(c, mood = null, rush = 0, { station = null, rain = 0, inside = false, running = true, horn = false, shore = 0, gulls = true } = {}) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, to = (p, v, k = 0.06) => p.setTargetAtTime(v, t, k);
     if (mood) this.band.run(mood, !this.levels[0]);
@@ -76,6 +77,9 @@ export class Audio {
     if (station) this.tuner.run(station, !this.levels[2]);
     to(this.drops.gain, rain * (inside ? 0.025 : 0.06), 0.4); to(this.patter.gain, rain * (inside ? 0.13 : 0.03), 0.4);
     to(this.others.gain, c ? rush * 0.3 : 0, 0.09);
+    // Waves come in one after the other, no two alike; gulls call now and then
+    { const near = shore ** 1.4 * (inside ? 0.55 : 1), wave = Math.max(0, Math.sin(t * 0.72) * 0.7 + Math.sin(t * 0.47 + 1) * 0.3), back = Math.max(0, Math.sin(t * 0.72 - 0.7)); to(this.surf.gain, near * (0.05 + 0.2 * wave), 0.25); to(this.foam.gain, near * (0.006 + 0.04 * back * back), 0.25); }
+    if (shore > 0.35 && gulls && c && t > this.cry) { if (this.cry > t - 20) this.gull(0.035 * shore * (inside ? 0.5 : 1)); this.cry = t + 5 + Math.random() * 13; }
     if (!c) { for (const n of [this.engine, this.skid, this.wind, this.tyres]) to(n.gain, 0); return; }
     const v = Math.abs(c.forward), rev = c.rpm / c.spec.redline, f = c.rpm / 30,  // four strokes, four cylinders
       diesel = c.spec.fuel === 'DİZEL', hush = c.spec.fuel === 'HİBRİT' ? 0.35 + 0.5 * Math.min(1, c.gas + v / 25) : 1; // a hybrid creeps on its motor
@@ -108,6 +112,16 @@ export class Audio {
     });
   }
   horn(far) { const v = 0.09 / (1 + far / 12); this.beep([392], 0.3, v, 'sawtooth'); this.beep([494], 0.3, v, 'sawtooth'); }
+  // A few falling cries, each a little lower than the last
+  gull(vol) {
+    const n = 2 + Math.floor(Math.random() * 3), top = 1500 + Math.random() * 350, t0 = this.ctx.currentTime;
+    for (let i = 0; i < n; i++) {
+      const t = t0 + i * (0.3 + Math.random() * 0.06), f = top * (1 - i * 0.05), o = this.ctx.createOscillator(), g = this.gain(0);
+      o.type = 'triangle'; o.frequency.setValueAtTime(f * 0.72, t); o.frequency.linearRampToValueAtTime(f, t + 0.06); o.frequency.exponentialRampToValueAtTime(f * 0.6, t + 0.26);
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol * (1 - i * 0.15), t + 0.04); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.27);
+      o.connect(g).connect(this.master); o.start(t); o.stop(t + 0.3);
+    }
+  }
   // For the studio ident
   crash(v) { this.burst(0.12 + v * 0.02, Math.min(0.75, 0.25 + v * 0.025), 'lowpass', 900 + v * 80); }
   pass() {

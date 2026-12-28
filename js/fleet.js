@@ -71,8 +71,9 @@ function truck(paint, n) {
   return b;
 }
 
-// Tractor pulling a trailer of hay
-function tractor(paint, n) {
+// Tractor pulling a trailer of hay, or with a cultivator behind it at work in a field
+export const ploughing = n => tractor(null, n, true);
+function tractor(paint, n, field = false) {
   const b = [], red = n % 2 ? [0.72, 0.13, 0.1] : [0.16, 0.36, 0.6], hay = [0.82, 0.7, 0.34];
   box(b, -0.32, 0.7, -3.5, 0.32, 1.35, -1.9, red); front(b, -0.28, 0.75, 0.28, 1.3, -3.52, T.GRILLE, [0.5, 0.5, 0.5]);
   box(b, -0.35, 0.6, -1.9, 0.35, 1.0, -0.85, DARK); box(b, 0.36, 1.35, -2.7, 0.42, 2.1, -2.64, DARK);
@@ -81,10 +82,16 @@ function tractor(paint, n) {
   for (const s of [-1, 1]) {
     box(b, s * 0.6 - 0.03, 1.0, -0.95, s * 0.6 + 0.03, 2.35, -0.89, DARK);
     tyre(b, s * 0.55, 0.42, -3.0, 0.42, 0.11, [0.85, 0.8, 0.6]); tyre(b, s * 0.78, 0.78, -1.3, 0.78, 0.2, [0.85, 0.8, 0.6]);
+    if (field) continue;
     tyre(b, s * 0.85, 0.4, 2.0, 0.4, 0.12);
     rear(b, s * 0.85 - 0.1, 0.75, s * 0.85 + 0.1, 0.88, 3.62, T.GLOW, [0.72, 0.07, 0.05]);
   }
   box(b, -0.7, 2.35, -2.0, 0.7, 2.42, -0.8, red);
+  if (field) {
+    box(b, -0.08, 0.6, -0.9, 0.08, 0.72, 0.2, DARK); for (const z of [0.2, 0.9]) box(b, -1.5, 0.6, z, 1.5, 0.74, z + 0.12, [0.8, 0.3, 0.12]);
+    for (let k = 0; k < 9; k++) { const x = -1.4 + k * 0.35, z = k % 2 ? 0.9 : 0.2; box(b, x - 0.03, -0.1, z + 0.02, x + 0.03, 0.62, z + 0.12, DARK); }
+    return b;
+  }
   box(b, -0.05, 0.55, -0.9, 0.05, 0.65, 0.4, DARK);
   box(b, -1.05, 0.75, 0.3, 1.05, 0.95, 3.6, [0.5, 0.36, 0.22]); box(b, -1.05, 0.95, 0.3, 1.05, 1.45, 3.6, red);
   box(b, -0.98, 1.45, 0.4, 0.98, 2.0, 3.5, hay); box(b, -0.7, 2.0, 0.7, 0.7, 2.4, 3.2, hay.map(v => v * 0.95));

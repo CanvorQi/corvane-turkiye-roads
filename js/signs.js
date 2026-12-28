@@ -45,11 +45,11 @@ const DRAW = {
   town(p, o, y) { const w = o.wide / 2, h = LETTER + 0.5; p.back(-w, y, w, y + h).plate(-w, y, w, y + h, BLUE, WHITE).text(o.text, 0, y + 0.21, LETTER, WHITE, 0.5); return [w * 0.6, h]; },
   end(p, o, y) { const [u, h] = DRAW.town(p, o, y), w = o.wide / 2 - 0.12; p.layer().stroke([-w, y + 0.13], [w, y + h - 0.13], 0.13, RED); return [u, h]; },
   far(p, o, y) {
-    const w = o.wide / 2, h = o.rows.length * 0.52 + 0.62;
+    const w = o.wide / 2, h = o.rows.length * 0.52 + (o.text ? 0.62 : 0.3), top = o.text ? 0.98 : 0.6; // a village road has no number
     p.back(-w, y, w, y + h).plate(-w, y, w, y + h, BLUE, WHITE);
     const n = textWidth(o.text) * 0.2 / 7 / 2;
-    p.rect(-n - 0.08, y + h - 0.44, n + 0.08, y + h - 0.14, WHITE).layer().rect(-n - 0.05, y + h - 0.41, n + 0.05, y + h - 0.17, BLUE).layer().text(o.text, 0, y + h - 0.39, 0.2, WHITE, 0.5);
-    o.rows.forEach(([name, km], i) => { const at = y + h - 0.98 - i * 0.52; p.text(name, -w + 0.22, at, LETTER, WHITE).text(String(km), w - 0.22, at, LETTER, WHITE, 1); });
+    if (o.text) p.rect(-n - 0.08, y + h - 0.44, n + 0.08, y + h - 0.14, WHITE).layer().rect(-n - 0.05, y + h - 0.41, n + 0.05, y + h - 0.17, BLUE).layer().text(o.text, 0, y + h - 0.39, 0.2, WHITE, 0.5);
+    o.rows.forEach(([name, km], i) => { const at = y + h - top - i * 0.52; p.text(name, -w + 0.22, at, LETTER, WHITE).text(String(km), w - 0.22, at, LETTER, WHITE, 1); });
     return [w * 0.6, h];
   },
   // Where the roads at a fork lead: [name, km, turn], turn -1 left, 0 straight on, 1 right
