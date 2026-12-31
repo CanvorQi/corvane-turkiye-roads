@@ -7,6 +7,7 @@ const cost = (a, b) => Math.abs(b - a) * (1 + 0.25 * [0.1, 0.3, 0.5, 0.7, 0.9].r
 // Shortest way as a list of legs, each along one road: { from, to, fork } where fork is the one at its end
 export function wayTo(a, b) {
   let best = { long: 0, legs: [] }, least = Infinity;
+  const reached = new Map(); // the least it took to get to each side of each fork
   const go = (s, long, sum, legs, used) => {
     const run = runOf(s);
     if (run === runOf(b) && sum + cost(s, b) < least) { least = sum + cost(s, b); best = { long: long + Math.abs(b - s), legs: [...legs, { from: s, to: b, fork: null }] }; }
@@ -15,7 +16,8 @@ export function wayTo(a, b) {
       const on = runOf(l.s) === run;
       if (!on && runOf(l.end) !== run) continue;
       const here = on ? l.s : l.end, d = sum + cost(s, here);
-      if (d < least) go(on ? l.end : l.s, long + Math.abs(here - s), d, [...legs, { from: s, to: here, fork: l }], [...used, l]);
+      const there = on ? l.end : l.s;
+      if (d < least && d < (reached.get(there) ?? Infinity)) reached.set(there, d), go(on ? l.end : l.s, long + Math.abs(here - s), d, [...legs, { from: s, to: here, fork: l }], [...used, l]);
     }
   };
   go(a, 0, 0, [], []);

@@ -1,6 +1,6 @@
 # Corvane: Türkiye Roads - Yapılacaklar
 
-Son güncelleme: 31 Aralık 2026, sürüm 1.5
+Son güncelleme: 31 Aralık 2026, sürüm 1.7
 
 ## Değişmeyen kararlar
 
@@ -162,3 +162,22 @@ Son güncelleme: 31 Aralık 2026, sürüm 1.5
 - [x] Araç içi harita ekranı ve gösterge çizimi hafifletildi
 - [x] Ekran kartı yetişemezse çözünürlük kademeli düşüyor, yer açılınca geri çıkıyor
 - [ ] Tarayıcıyı Windows'ta "Yüksek performans" ekran kartına alıp dene
+
+## Kuzey ve Acıpayam yolları (1.6)
+
+- [x] Denizli - Acıpayam - Korkuteli - Antalya
+- [x] Salihli - Kula - Uşak - Afyonkarahisar
+- [x] Afyonkarahisar - Kütahya - Eskişehir - Ankara
+- [x] Manisa - Akhisar - Balıkesir - Tavşanlı - Kütahya, otoyol değil eski yol
+- [x] Afyonkarahisar - Bayat - Sivrihisar - Ankara ve Konya - Cihanbeyli - Kulu - Ankara
+- [x] Anıtkabir, Kütahya çini vazosu, Balıkesir saat kulesi, Kula'nın renkli evleri
+- [ ] Yeni yolları sürerek onayla
+
+## Marmara ve Bolu yolları (1.7)
+
+- [x] Eskişehir - Bozüyük - Bursa - Yalova - İzmit - İstanbul (Üsküdar'da biter)
+- [x] Balıkesir - Susurluk - Bandırma ve Karacabey - Bursa
+- [x] İzmit - Adapazarı - Düzce - Bolu - Gerede - Ankara
+- [x] Bursa Ulu Cami, Kız Kulesi, Boğaz köprüsü (yalnız manzara), daha yeşil Marmara ve Bolu
+- [x] Büyüyen haritanın açılış süresi kısaltıldı
+- [ ] Yeni yolları sürerek onayla

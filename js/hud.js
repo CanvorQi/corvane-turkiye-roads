@@ -81,7 +81,7 @@ export class Hud {
 
   // ---------- Map ----------
 
-  get fit() { return Math.max(LAND_BOX.w / this.w, LAND_BOX.h / this.h); }
+  get fit() { return Math.max(LAND_BOX.w / this.w, LAND_BOX.h / (this.h - 56)); } // clear of the bars above and below
   // Opens on (x, z), s metres to a unit; without s the whole country is in sight
   openMap(x, z, s = this.fit) { this.view = { x, z, s, goal: Math.min(s, this.fit), at: [this.w / 2, this.h / 2], t: performance.now() }; }
   spotOf(u, v) { const q = this.view; return [q.x + (u - this.w / 2) * q.s, q.z + (v - this.h / 2) * q.s]; }

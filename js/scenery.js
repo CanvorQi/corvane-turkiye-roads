@@ -5,7 +5,7 @@ import { boardMesh, local, shopSign, signMesh, signalMesh } from './signs.js';
 import { turnedNormal } from './body.js';
 import { vehicle } from './fleet.js';
 import { SIGHTS } from './mapdata.js';
-import { ENDS, FLARES, PARKS, WALK, blankAt, pavedAt, sideAt, CELL, CHUNK, DROP, N, RAIL, RAILS, RISE, SIDES, BAY, SKIRT, STEP, bayAt, chunkKey, columns, corner, halfWidth, narrow, noise, objects, openAt, point, poleAt, project, regionAt, road, runOf, townAt, urban, water, worn } from './world.js';
+import { ENDS, FLARES, PARKS, WALK, blankAt, pavedAt, sideAt, CELL, CHUNK, DROP, N, RAIL, RAILS, RISE, SIDES, BAY, SKIRT, STEP, bayAt, chunkKey, columns, corner, halfWidth, lush, narrow, noise, objects, openAt, point, poleAt, project, regionAt, road, runOf, townAt, urban, water, worn } from './world.js';
 
 const mix = (a, b, t) => a + (b - a) * t, blend = (a, b, t) => a.map((v, i) => mix(v, b[i], t)), clamp01 = v => Math.max(0, Math.min(1, v));
 const SUN = [-0.5, 0.74, 0.45];
@@ -33,6 +33,7 @@ function landColour(x, y, z, steep) {
     const u = x * 0.93 + z * 0.37, v = z * 0.93 - x * 0.37, k = Math.abs(Math.floor(u / 58) * 7 + Math.floor(v / 37) * 13);
     if (noise(x / 210 + 7, z / 210) > -0.35) { const region = regionAt(x, z), n = k % 5; c = blend(region === 'rose' && n < 3 ? (n ? LAVENDER : ROSE) : region === 'poppy' && n % 3 === 0 ? (n ? LILAC : POPPY) : (region === 'wheat' ? WHEAT : CROPS)[n], c, 0.2); }
   }
+  c = blend(c, [0.33, 0.45, 0.22], lush(x, z) * 0.6);
   if (up > 1000) c = blend(c, PINE, clamp01((up - 1000) / 300) * clamp01(noise(x / 120, z / 120) + 0.7));
   if (steep > 0.34) c = blend(c, up < 700 ? EARTH : ROCK, clamp01((steep - 0.34) * 3.2));
   if (up > 1950) c = blend(c, SNOW, clamp01((up - 1950) / 180));
@@ -538,6 +539,58 @@ const THINGS = {
     block(b, o, 10, 3.8, 10.4, 11.6, T.STONE, marble, 4, 4, 0, -0.6);
     for (const e of [1.32, -2.52]) face(b, [at(-5.2, 11.6, e), at(5.2, 11.6, e), at(0, 14.6, e), at(0, 14.6, e)][e > 0 ? 'slice' : 'reverse'](), T.STONE, marble, 3, 1);
     for (const [u, h] of [[-3, 1.6], [2.4, 2.8]]) turned(b, o, [[0.5, 0.9], [0.46, h]], 8, T.STONE, marble, u, 3.6);
+  },
+  // Ankara: the mausoleum of Ataturk, a hall behind tall square pillars on a stepped terrace
+  anitkabir(b, o) {
+    const stone = [0.9, 0.83, 0.68], pale = [0.95, 0.9, 0.78];
+    const top = (w, d, y, c) => { const at = block(b, o, w, d, -SINK, y, T.STONE, c, 4, 4); quad(b, [at(-w / 2, y, d / 2), at(w / 2, y, d / 2), at(w / 2, y, -d / 2), at(-w / 2, y, -d / 2)], T.STONE, c, w / 4, d / 4); };
+    top(48, 40, 0.8, stone); top(43, 32, 1.6, pale); top(40, 28, 2.4, stone);
+    for (let k = 1; k < 5; k++) block(b, o, 18, 5 - k * 0.9, 0.8, 0.8 + k * 0.4, T.STONE, pale, 4, 4, 0, 14 + (5 - k * 0.9) / 2);
+    block(b, o, 27, 15, 2.4, 14.4, T.STONE, stone, 4, 4);
+    for (const e of [-1, 1]) { for (let k = 0; k < 8; k++) block(b, o, 1.5, 1.5, 2.4, 14.4, T.STONE, pale, 3, 3, -16.1 + k * 4.6, e * 10.6); for (let k = 1; k < 5; k++) block(b, o, 1.5, 1.5, 2.4, 14.4, T.STONE, pale, 3, 3, e * 16.1, -10.6 + k * 4.24); }
+    const at = block(b, o, 34.6, 23.6, 14.4, 16.2, T.STONE, pale, 4, 4); block(b, o, 27, 15, 16.2, 19.6, T.STONE, stone, 4, 4);
+    for (const [w, d, y] of [[34.6, 23.6, 16.2], [27, 15, 19.6]]) quad(b, [at(-w / 2, y, d / 2), at(w / 2, y, d / 2), at(w / 2, y, -d / 2), at(-w / 2, y, -d / 2)], T.STONE, stone, w / 4, d / 4);
+    quad(b, [at(-17.3, 14.4, -11.8), at(17.3, 14.4, -11.8), at(17.3, 14.4, 11.8), at(-17.3, 14.4, 11.8)], T.STONE, stone.map(v => v * 0.7), 8, 6);
+    block(b, o, 4, 15.1, 2.4, 10.4, T.WHITE, [0.3, 0.24, 0.18], 4, 8);
+    turned(b, o, [[0.16, 0.8], [0.1, 24]], 5, T.WHITE, [0.92, 0.92, 0.9], 20, 17); block(b, o, 4.4, 0.06, 20.6, 23.6, T.WHITE, [0.85, 0.08, 0.1], 5, 4, 22.2, 17);
+  },
+  // Kutahya: the vase of blue and white tiles in the middle of the town
+  vase(b, o) {
+    const white = [0.95, 0.96, 0.97], blue = [0.1, 0.27, 0.62], turquoise = [0.1, 0.6, 0.66];
+    turned(b, o, [[3, -SINK], [3, 0.7], [2.7, 0.7], [2.7, 0.4], [0, 0.4]], 12, T.STONE, [0.85, 0.84, 0.8]);
+    turned(b, o, [[1.1, 0.4], [0.7, 1.4]], 12, T.WHITE, blue); turned(b, o, [[0.7, 1.4], [1.7, 2.8]], 12, T.WHITE, white); turned(b, o, [[1.7, 2.8], [2, 3.7]], 12, T.WHITE, turquoise); turned(b, o, [[2, 3.7], [1.8, 4.6]], 12, T.WHITE, blue);
+    turned(b, o, [[1.8, 4.6], [0.9, 5.6]], 12, T.WHITE, white); turned(b, o, [[0.9, 5.6], [0.75, 6.6]], 12, T.WHITE, blue); turned(b, o, [[0.75, 6.6], [1.3, 7.4]], 12, T.WHITE, white);
+  },
+  // Bursa: the great mosque with its twenty domes and two minarets
+  ulucami(b, o) {
+    const stone = [0.84, 0.76, 0.62], lead = [0.56, 0.6, 0.63], at = block(b, o, 36, 27, -SINK, 9.5, T.STONE, stone, 4, 4);
+    quad(b, [at(-18, 9.5, 13.5), at(18, 9.5, 13.5), at(18, 9.5, -13.5), at(-18, 9.5, -13.5)], T.WHITE, lead.map(v => v * 0.8), 6, 5);
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) turned(b, o, [[2.9, 9.5], [2.9, 10.5], [2.5, 12], [1.4, 13.1], [0, 13.5]], 10, T.WHITE, lead, -14 + i * 7, -10 + j * 6.7);
+    block(b, o, 5.5, 1.2, 0, 10.8, T.STONE, [0.93, 0.89, 0.8], 3, 3, 0, 13.6); block(b, o, 2.6, 1.3, 0, 5.4, T.WHITE, [0.27, 0.2, 0.15], 3, 6, 0, 13.7);
+    for (const u of [-18.5, 18.5]) { turned(b, o, [[2, -SINK], [2, 9], [1.4, 11], [1.3, 24], [2.1, 24.8], [2.1, 25.8], [1, 25.8], [1, 30]], 8, T.STONE, stone, u, 12); turned(b, o, [[1.2, 30], [0, 35]], 8, T.WHITE, lead, u, 12); }
+  },
+  // Istanbul: the Maiden's Tower
+  maiden(b, o) {
+    const wall = [0.93, 0.89, 0.8], roof = [0.45, 0.47, 0.5];
+    turned(b, o, [[13, -4], [11, 1.2], [0, 1.2]], 12, T.STONE, [0.62, 0.6, 0.56]);
+    block(b, o, 13, 8, 1, 6, T.STONE, wall, 4, 4); hipped(b, o, 13, 8, 6, 2);
+    block(b, o, 5.4, 5.4, 1, 14, T.STONE, wall, 3, 3, -7, 0); block(b, o, 6.6, 6.6, 14, 14.8, T.STONE, wall, 3, 3, -7, 0); turned(b, o, [[2.3, 14.8], [2.3, 18]], 8, T.STONE, wall, -7, 0);
+    turned(b, o, [[2.8, 18], [2.2, 19.4], [0.8, 20.6], [0.4, 22], [0, 24]], 8, T.WHITE, roof, -7, 0); turned(b, o, [[0.1, 24], [0.08, 29]], 4, T.WHITE, [0.9, 0.9, 0.9], -7, 0);
+  },
+  // The bridge over the Bosphorus: two towers, the deck, and cables that hang from one shore to the other
+  bosphorus(b, o) {
+    const steel = [0.66, 0.68, 0.7], at = local(o), deck = 21, top = 54;
+    block(b, o, 220, 7, deck - 1, deck, T.WHITE, steel, 20, 4); quad(b, [at(-110, deck, 3.5), at(110, deck, 3.5), at(110, deck, -3.5), at(-110, deck, -3.5)], T.WHITE, [0.27, 0.27, 0.29], 20, 1); quad(b, [at(-110, deck - 1, -3.5), at(110, deck - 1, -3.5), at(110, deck - 1, 3.5), at(-110, deck - 1, 3.5)], T.WHITE, steel.map(v => v * 0.6), 20, 1);
+    for (const u of [-54, 54]) { for (const v of [-4.2, 4.2]) block(b, o, 1.6, 1.4, -6, top, T.WHITE, steel, 6, 6, u, v); for (const y of [17, 36, 51]) block(b, o, 1.4, 8, y, y + 2, T.WHITE, steel, 6, 6, u, 0); }
+    const hang = u => (Math.abs(u) <= 54 ? deck + 2 + (top - deck - 2) * (u / 54) ** 2 : top - (top - deck) * (Math.abs(u) - 54) / 56);
+    for (const v of [-4.2, 4.2]) for (let u = -110; u < 110; u += 4) { const y0 = hang(u), y1 = hang(u + 4); for (const [p, q] of [[u, u + 4], [u + 4, u]]) { const a = p < q ? y0 : y1, c = p < q ? y1 : y0; quad(b, [at(p, a - 0.25, v), at(q, c - 0.25, v), at(q, c + 0.25, v), at(p, a + 0.25, v)], T.WHITE, steel, 1, 1); } if (Math.abs(u) < 54) block(b, o, 0.14, 0.14, deck, y0, T.WHITE, steel, 6, 9, u, v); }
+  },
+  // Balikesir: the clock tower, five storeys that get narrower
+  clock(b, o) {
+    const stone = [0.86, 0.79, 0.66];
+    for (let k = 0; k < 5; k++) { const w = 5.2 - k * 0.7; block(b, o, w, w, k ? k * 3.4 : -SINK, (k + 1) * 3.4, T.STONE, stone, 3, 3); block(b, o, w + 0.5, w + 0.5, (k + 1) * 3.4 - 0.35, (k + 1) * 3.4, T.STONE, [0.95, 0.91, 0.82], 3, 3); }
+    block(b, o, 1.7, 2.5, 14.3, 16, T.WHITE, [0.97, 0.97, 0.94], 2, 2); block(b, o, 2.5, 1.7, 14.3, 16, T.WHITE, [0.97, 0.97, 0.94], 2, 2);
+    turned(b, o, [[1.7, 17], [1.5, 18], [0.8, 19], [0, 19.4]], 8, T.WHITE, [0.5, 0.56, 0.6]);
   },
   // Yatagan: the power station with its striped chimneys and the slope that carries the coal
   plant(b, o) {

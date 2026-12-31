@@ -1,6 +1,6 @@
 // Turns real road and elevation data into js/mapdata.js. Run by hand, never by the game:
 //   node tools/build-map.mjs <work folder>
-// Downloads what the folder does not hold yet (about 800 MB of heights) and reuses it the next time.
+// Downloads what the folder does not hold yet (about 1.6 GB of heights) and reuses it the next time.
 // Road, places: OpenStreetMap by way of OSRM and Overpass (ODbL). Heights: Copernicus DEM GLO-30.
 import { closeSync, existsSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
@@ -46,11 +46,33 @@ const BRANCHES = [
   { file: 'route-likya.json', via: [[30.703, 36.8866], [30.5519, 36.5585], [30.3101, 36.3682], [30.147, 36.299], [29.985, 36.244], [29.5836, 36.2033], [29.414, 36.264], [29.2135, 36.6371], [28.7626, 36.8561], [28.5814, 36.9924], [28.364, 37.215]], on: [10, 11], forks: [[30.6960, 36.8880, -1], [28.3696, 37.1667, 1]], skip: [[[29.976, 36.2455], [29.9634, 36.2307], [29.9522, 36.2221], [29.9418, 36.223], [29.9413, 36.2309], [29.9558, 36.2553], [29.9704, 36.2797], [29.9699, 36.2876], [29.9595, 36.2885], [29.9483, 36.2799], [29.9357, 36.2651]], [[28.37, 37.046], [28.344, 37.0457], [28.3264, 37.0483], [28.3206, 37.0568], [28.3297, 37.0624], [28.3684, 37.0677], [28.4071, 37.0729], [28.4162, 37.0785], [28.4104, 37.087], [28.3928, 37.0896], [28.3668, 37.0893]]] },
   // Manisa, Turgutlu, Salihli, Alasehir, Sarigol: from Izmir to Saraykoy, over the old Sabuncubeli pass
   { file: 'route-manisa.json', via: [[27.129, 38.406], [27.142, 38.42], [27.2137, 38.4583], [27.2857, 38.5418], [27.3097, 38.5538], [27.429, 38.612], [27.699, 38.495], [28.139, 38.482], [28.517, 38.35], [28.6572, 38.2544], [28.6781, 38.1843], [28.9483, 37.9787], [28.9135, 37.9632]], on: 0, forks: [[27.1330, 38.3920, -1], [28.9160, 37.9625, -1]], ways: ['roads-manisa.json', 'way[highway~"^(trunk|primary|secondary|tertiary)$"](38.00,27.15,38.75,29.05);out tags geom;'] },
+  // Serinhisar, Acipayam, Cavdir, Korkuteli: from the Mugla road above Denizli to the road between Antalya and Bucak
+  { file: 'route-acipayam.json', via: [[29.087, 37.776], [29.35, 37.43], [30.20, 37.066], [30.703, 36.8866]], on: [11, 10], forks: [[29.2165, 37.6320, 1], [30.6270, 36.9520, -1]], ways: ['roads-acipayam.json', 'way[highway~"^(trunk|primary|secondary|tertiary)$"](36.90,29.15,37.72,30.65);out tags geom;'] },
+  // Kula, Usak, Banaz: from Salihli to the road between Sandikli and Afyonkarahisar
+  { file: 'route-usak.json', via: [[28.139, 38.482], [28.65, 38.545], [29.405, 38.674], [30.54, 38.756]], on: [13, 2], forks: [[28.2060, 38.4995, -1], [30.3870, 38.7945, -1]], ways: ['roads-usak.json', 'way[highway~"^(trunk|primary|secondary)$"](38.40,28.10,38.95,30.60);out tags geom;'] },
+  // Kutahya, Eskisehir, Sivrihisar, Polatli: from Afyonkarahisar to Ankara, where it ends
+  { file: 'route-ankara.json', via: [[30.54, 38.756], [30.04, 39.39], [29.9967, 39.4329], [30.52, 39.7745], [32.854, 39.925]], on: 2, forks: [[30.4555, 38.7915, -1]], ways: ['roads-ankara.json', '(way[highway~"^(trunk|primary|secondary)$"](38.75,29.90,39.98,31.40);way[highway~"^(trunk|primary|secondary)$"](39.35,31.40,40.00,32.92););out tags geom;'] },
+  // Akhisar, Balikesir, Dursunbey, Tavsanli: from Manisa to Kutahya, on the old road and not the motorway
+  { file: 'route-balikesir.json', via: [[27.429, 38.612], [27.7421, 38.866], [27.7957, 38.9012], [27.8385, 38.921], [27.838, 38.955], [27.837, 39.151], [27.946, 39.348], [27.901, 39.521], [27.886, 39.6485], [28.6318, 39.5928], [29.4931, 39.538], [29.9765, 39.4383], [30.02, 39.45]], on: [13, 16], forks: [[27.4345, 38.6130, -1], [29.9967, 39.4329, -1]], ways: ['roads-balikesir.json', 'way[highway~"^(trunk|primary|secondary)$"](38.58,27.38,39.75,30.05);out tags geom;'] },
+  // Iscehisar, Bayat: the short way from Afyonkarahisar to Ankara, up to Sivrihisar
+  { file: 'route-emirdag.json', via: [[30.54, 38.756], [31.70, 39.53]], on: [2, 16], forks: [[30.5440, 38.7530, -1], [31.5290, 39.4362, 1]] },
+  // Cihanbeyli, Kulu, Golbasi: from Konya past the salt lake to Ankara, on the old road and not the motorway
+  { file: 'route-tuz.json', via: [[32.493, 37.872], [32.92, 38.655], [33.078, 39.098], [32.954, 39.278], [32.869, 39.475], [32.841, 39.611], [32.806, 39.738], [32.8125, 39.897], [32.854, 39.925]], on: [4, 16], forks: [[32.5140, 37.9110, -1], [32.8125, 39.9120, 1]], ways: ['roads-tuz.json', 'way[highway~"^(trunk|primary|secondary)$"](37.82,32.38,39.95,33.35);out tags geom;'] },
+  // Bozuyuk, Inegol, Bursa, Gemlik, Yalova, Golcuk, Izmit, Gebze: from Eskisehir round the gulf to Istanbul, where it ends at Uskudar on the Bosphorus
+  { file: 'route-istanbul.json', via: [[30.52, 39.7745], [30.04, 39.905], [29.51, 40.08], [29.061, 40.1885], [29.155, 40.43], [29.27, 40.65], [29.61, 40.69], [29.9393, 40.7238], [29.83413, 40.75612], [29.7529, 40.77298], [29.63696, 40.77641], [29.5678, 40.76916], [29.52665, 40.79293], [29.47582, 40.80282], [29.35702, 40.82077], [29.23838, 40.88847], [29.10979, 40.96049], [29.0329, 40.9919], [29.015, 41.025]], on: 16, forks: [[30.5150, 39.7745, -1]], ways: ['roads-bursa.json', 'way[highway~"^(trunk|primary|secondary)$"](39.70,29.00,40.85,30.60);out tags geom;'] },
+  // Susurluk: from Balikesir to the harbour of Bandirma, where it ends
+  { file: 'route-bandirma.json', via: [[27.886, 39.6485], [28.16, 39.915], [27.977, 40.35]], on: 17, forks: [[27.9560, 39.6905, -1]], ways: ['roads-bandirma.json', 'way[highway~"^(trunk|primary|secondary)$"](39.60,27.80,40.45,29.15);out tags geom;'] },
+  // Karacabey: from the road to Bandirma to Bursa
+  { file: 'route-karacabey.json', via: [[27.977, 40.35], [28.35498, 40.18527], [28.46068, 40.22803], [28.74014, 40.21436], [28.88096, 40.21625], [28.95284, 40.21269], [29.04879, 40.19766], [29.061, 40.1885]], on: [21, 20], forks: [[28.0560, 40.2650, 1], [29.0610, 40.1980, -1]] },
+  // Duzce, Bolu, Gerede, Kizilcahamam: from Izmit over the old pass of Bolu to Ankara
+  { file: 'route-bolu.json', via: [[29.941, 40.7632], [29.98828, 40.75842], [30.19927, 40.73244], [30.42207, 40.73942], [30.62465, 40.7695], [30.85047, 40.82948], [31.15296, 40.84791], [31.23411, 40.80483], [31.37326, 40.75392], [31.45575, 40.72023], [31.5998, 40.732], [31.84484, 40.74233], [32.18, 40.7985], [32.36, 40.66], [32.64793, 40.02327], [32.73874, 39.94508], [32.8, 39.9103]], on: [20, 16], forks: [[29.9405, 40.7500, 1], [32.7800, 39.9090, -1]], ways: ['roads-bolu.json', 'way[highway~"^(trunk|primary|secondary)$"](39.88,29.90,40.85,32.95);out tags geom;'] },
 ];
+// Cities that carry the name of their province on the map
+const SEATS = { Kocaeli: 'İzmit', Sakarya: 'Adapazarı' };
 // Towns that are mapped as quarters of their district or as villages: name, size, where. Akseki, Fethiye and Dalaman stand at their turnings, some hundred metres from the town
 const QUARTERS = [['Ortaklar', 'town', 27.5009, 37.8847], ['Alaçatı', 'town', 26.3745, 38.2848], ['Gümüldür', 'town', 27.0183, 38.0741], ['Özdere', 'town', 27.1275, 38.0153], ['Ürkmez', 'village', 26.9571, 38.0795], ['Akseki', 'town', 31.7660, 37.0340], ['Side', 'town', 31.3892, 36.7664], ['Ilıca', 'village', 26.3607, 38.3084], ['Ildır', 'town', 26.4768, 38.3836], ['Balıklıova', 'town', 26.5832, 38.4234],
   ['Fethiye', 'town', 29.1425, 36.6544], ['Dalaman', 'town', 28.8266, 36.7793], ['Göcek', 'town', 28.9398, 36.7556], ['Kalkan', 'town', 29.414, 36.264], ['Akyaka', 'town', 28.3774, 37.0426], ['Demre', 'town', 29.9990, 36.2465]];
-const SIGHTS = { castle: [27.3678, 37.9526], efes: [27.3417, 37.9396], pamukkale: [29.1230, 37.9250], karahisar: [30.5322, 38.7556], mevlana: [32.5047, 37.8707] };
+const SIGHTS = { castle: [27.3678, 37.9526], efes: [27.3417, 37.9396], pamukkale: [29.1230, 37.9250], karahisar: [30.5322, 38.7556], mevlana: [32.5047, 37.8707], maiden: [29.0041, 41.0211], bosphorus: [29.0341, 41.0455] };
 
 const LON0 = 28.85, LAT0 = 38.05;
 const KX = 111320 * Math.cos(LAT0 * Math.PI / 180) / SCALE, KZ = 110990 / SCALE;
@@ -165,6 +187,12 @@ const settled = [...new Map([
   ...(await json('places-antalya.json', overpass('node[place~"^(city|town|village)$"](36.45,30.20,37.62,32.00);out;'))).elements,
   ...(await json('places-mugla.json', overpass('node[place~"^(city|town|village)$"](36.05,27.85,37.85,30.75);out;'))).elements,
   ...(await json('places-manisa.json', overpass('node[place~"^(city|town|village)$"](38.00,27.10,38.80,29.05);out;'))).elements,
+  ...(await json('places-acipayam.json', overpass('node[place~"^(city|town|village)$"](36.88,29.15,37.75,30.70);out;'))).elements,
+  ...(await json('places-kuzey.json', overpass('node[place~"^(city|town|village)$"](38.40,27.35,39.80,30.65);out;'))).elements,
+  ...(await json('places-ankara.json', overpass('node[place~"^(city|town|village)$"](39.30,30.40,40.05,33.00);out;'))).elements,
+  ...(await json('places-tuz.json', overpass('(node[place~"^(city|town|village)$"](37.82,32.35,39.35,33.40);node[place~"^(city|town|village)$"](38.68,30.55,39.50,31.75););out;'))).elements,
+  ...(await json('places-marmara.json', overpass('node[place~"^(city|town|village)$"](39.60,27.80,41.12,30.65);out;'))).elements,
+  ...(await json('places-bolu.json', overpass('node[place~"^(city|town|village)$"](39.95,29.90,40.90,33.00);out;'))).elements,
   ...QUARTERS.map(([name, place, lon, lat]) => ({ id: name, lon, lat, tags: { name, place } })),
 ].map(e => [e.id, e])).values()];
 const cutUp = ways => ways.flatMap(y => y.geometry.slice(1).map((b, k) => ({ a: toGame([y.geometry[k].lon, y.geometry[k].lat]), b: toGame([b.lon, b.lat]), divided: y.tags.oneway === 'yes' })));
@@ -238,9 +266,10 @@ function climbs(line, ends) {
   ends?.forEach((h, e) => { for (let i = 0; i < 50; i++) { const t = Math.max(0, (i - 4) / 46), k = e ? n - 1 - i : i; ups[k] = h + (ups[k] - h) * t * t * (3 - 2 * t); } });
   // Still too steep after that: the way up starts sooner, held under a slope that grows gently from each end
   const slope = i => Math.abs(ups[Math.min(n - 1, i + 5)] - ups[Math.max(0, i - 5)]) / RISE / (10 * STEP), most = i => { const k = Math.max(0, i - 4); return 0.09 * RISE * STEP * (k < 40 ? k * k / 80 : k - 20); };
-  for (let round = 0; ends && round < 200; round++) {
-    const hard = ups.map((_, i) => [slope(i) > 0.117 ? 1 : 0]);
-    if (!hard.some(q => q[0])) break;
+  const rough = line.map(p => p.map(v => round(v, 1)));
+  for (let turn = 0, fine = false; ends && turn < 800; turn++) { // fine: from one point to the next as well, in the rounded numbers that are written
+    const hard = ups.map((_, i) => [slope(i) > 0.117 || fine && i && i < n - 1 && Math.abs(round(ups[i + 1], 1) - round(ups[i - 1], 1)) / RISE / gap(rough[i - 1], rough[i + 1]) > 0.119 ? 1 : 0]);
+    if (!hard.some(q => q[0])) { if (fine) break; fine = true; continue; }
     const where = smooth(hard, 40), calm = smooth(ups.map(v => [v]), 30);
     ups = ups.map((v, i) => { let u = v + (calm[i][0] - v) * Math.max(0, Math.min(1, where[i][0] * 3)); ends.forEach((h, e) => { const m = most(e ? n - 1 - i : i); u = Math.max(h - m, Math.min(h + m, u)); }); return u; });
   }
@@ -310,8 +339,8 @@ for (const { file, via, on, forks: FORKS, ways, skip, bare, wrong = {} } of BRAN
   console.log('mouths', file, mouths.map((m, e) => [(parents[e].first + m.i) * STEP, m.side, round(m.grade, 3)]));
 }
 const every = roads.flatMap(q => q.line), xs = every.map(p => p[0]), zs = every.map(p => p[1]);
-// Not past 39 degrees north, 36 south or 26 east, where a whole row of height tiles would begin for a strip that nobody reaches
-const x0 = Math.max(Math.floor((lo(xs) - MARGIN) / CELL), Math.ceil((toGame([26, 0])[0] + 90) / CELL)) * CELL, x1 = hi(xs) + MARGIN, z0 = Math.max(Math.floor((lo(zs) - MARGIN) / CELL), Math.ceil((toGame([0, 38.99])[1] + 60) / CELL)) * CELL, z1 = Math.min(hi(zs) + MARGIN, toGame([0, 36.001])[1] - 90);
+// Not past 36 degrees south or 26 east, where a whole row of height tiles would begin for a strip that nobody reaches
+const x0 = Math.max(Math.floor((lo(xs) - MARGIN) / CELL), Math.ceil((toGame([26, 0])[0] + 90) / CELL)) * CELL, x1 = hi(xs) + MARGIN, z0 = Math.floor((lo(zs) - MARGIN) / CELL) * CELL, z1 = Math.min(hi(zs) + MARGIN, toGame([0, 36.001])[1] - 90);
 for (let lon = Math.floor(toReal(x0 - 50, 0)[0]); lon <= toReal(x1 + 90, 0)[0]; lon++) for (let lat = Math.floor(toReal(0, z1 + 90)[1]); lat <= toReal(0, z0 - 50)[1]; lat++) await needTile(lon + 0.5, lat + 0.5);
 
 // ---------- Land ----------
@@ -333,7 +362,7 @@ const spots = settled.filter(e => e.tags.name).map(e => {
   // Where several roads meet in a town it belongs to the first of them
   const reach = { city: 600, town: 240, village: 0 }[e.tags.place], own = roads.find(q => outside(p, q) < reach && q.line.some(v => Math.abs(v[0] - p[0]) < reach && Math.abs(v[1] - p[1]) < reach && gap(p, v) < reach));
   for (const q of own ? [own] : roads) if (outside(p, q) < Math.min(d, 700)) q.line.forEach((v, k) => { if (Math.abs(v[0] - p[0]) >= d || Math.abs(v[1] - p[1]) >= d) return; const g = gap(p, v); if (g < d) { d = g; s = (q.first + k) * STEP; on = q; } });
-  return { name: upper(e.tags.name), size: { city: 3, town: 2, village: 1 }[e.tags.place], s, on, d, x: Math.round(p[0]), z: Math.round(p[1]) };
+  return { name: upper(e.tags.place === 'city' && SEATS[e.tags.name] || e.tags.name), size: { city: 3, town: 2, village: 1 }[e.tags.place], s, on, d, x: Math.round(p[0]), z: Math.round(p[1]) };
 });
 const forks = links.flatMap(l => [l.s, l.end]), apart = (s, d) => forks.every(f => Math.abs(f - s) > d);
 const places = [];
@@ -354,7 +383,7 @@ writeFileSync(new URL('../js/mapdata.js', import.meta.url), `// Made by tools/bu
 // Heights are real metres above the sea.
 export const SCALE = ${SCALE}, RISE = ${RISE}, STEP = ${STEP};
 // Every road has its own stretch of one long axis; first is its first point on it. pts: x, z, height
-export const ROADS = ${JSON.stringify(roads.map(q => ({ first: q.first, pts: q.line.map(([x, z], i) => [round(x, 1), round(z, 1), round(q.ups[i], 1)]) })))};
+export const ROADS = JSON.parse('${JSON.stringify(roads.map(q => ({ first: q.first, pts: q.line.map(([x, z], i) => [round(x, 1), round(z, 1), round(q.ups[i], 1)]) })))}'); // read faster so than as code
 // Where one road meets another: at s of that one, on that side, with its own end at end; out is the way along it that leads off
 export const LINKS = ${JSON.stringify(links)};
 // [from here on, 1 divided or 0 single]
