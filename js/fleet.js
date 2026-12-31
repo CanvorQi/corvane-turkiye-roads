@@ -29,6 +29,15 @@ export const FLEET = {
 };
 for (const f of Object.values(FLEET)) { f.half ??= f.spec.half; f.wide ??= f.spec.wide; f.heavy = f.mass > 2500; }
 export const PAINT_COUNT = PAINTS.length;
+export const paintOf = n => PAINTS[n];
+// One mesh for all colours of a car: whatever is painted is marked by an alpha of 2 and takes its paint when it is drawn.
+// Lorries and the like come in one colour each, chosen by paint
+export function plainVehicle(model, paint) {
+  if (FLEET[model].build) return new Float32Array(vehicle(model, paint));
+  const a = new Float32Array(vehicle(model, [1, 1, 1])), b = vehicle(model, [0.5, 0.5, 0.5]);
+  for (let i = 0; i < a.length; i += 10) if (Math.abs(a[i + 6] - b[i + 6]) > 1e-4) a[i + 9] = 2;
+  return a;
+}
 
 const RUBBER = [0.12, 0.12, 0.13], DARK = [0.16, 0.16, 0.18];
 // Wheel with a flat face, for sizes the car wheel does not come in
@@ -99,7 +108,7 @@ function tractor(paint, n, field = false) {
 
 // Triangles of a vehicle standing at the origin, nose to -z
 export function vehicle(model, paint) {
-  const f = FLEET[model], c = PAINTS[paint];
+  const f = FLEET[model], c = PAINTS[paint] || paint;
   if (f.build) return f.build(c, paint);
   const b = carMesh(f.spec, c, false), R = wheelR(f.spec);
   for (const s of [-1, 1]) for (const e of [-1, 1]) wheel(b, s * wheelX(f.spec), R, e * f.spec.axle, f.spec.look.rim, R, s, false);

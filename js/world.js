@@ -1015,9 +1015,9 @@ export function objects(ci, cj) {
 // Everything of one kind that was put up at the start
 export const every = kind => [...standing.values()].flatMap(q => q.filter(o => o.kind === kind));
 
-// Whether a building stands here, r metres of room included
-export const blocked = (x, z, r = 0.6) => around(x, z).some(o => {
-  if (!o.w || Math.abs(o.x - x) > 60 || Math.abs(o.z - z) > 60) return false;
+// Buildings that reach within r metres, and whether one of them stands at a place, with some room round it
+export const wallsNear = (x, z, r) => around(x, z).filter(o => o.w && Math.hypot(o.x - x, o.z - z) < r + (o.w + o.d) / 2);
+export const blocked = (walls, x, z, r = 0.6) => walls.some(o => {
   const c = Math.cos(o.h), s = Math.sin(o.h), dx = x - o.x, dz = z - o.z;
   return Math.abs(dx * c + dz * s) < o.w / 2 + r && Math.abs(dz * c - dx * s) < o.d / 2 + r;
 });

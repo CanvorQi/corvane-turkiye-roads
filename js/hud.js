@@ -152,11 +152,11 @@ export class Hud {
     this.box(5, yy - 9, long + 12, 14, 'rgba(11,16,32,.6)', 3); c.fillStyle = WHITE; c.fillRect(11, yy + 1, long, 1); c.fillRect(11, yy - 1, 0.8, 3); c.fillRect(10.2 + long, yy - 1, 0.8, 3); this.text(step < 1 ? step * 1000 + ' M' : step + ' KM', 11 + long / 2, yy - 6.5, WHITE, 0.7, 0.5, null);
   }
 
-  // The map on the screen in the dash, heading up: rgba bytes, lowest row first, with no alpha so that they shine by themselves.
+  // The map on the screen in the dash, heading up; returns the canvas it is drawn on.
   // radio: the station when the radio is part of the screen
   dash(car, cars, { clock, temp, radio }) {
     const own = this.ctx;
-    if (!this.nav) { this.nav = document.createElement('canvas'); this.nav.width = NAV.w; this.nav.height = NAV.h; this.navCtx = this.nav.getContext('2d', { willReadFrequently: true }); }
+    if (!this.nav) { this.nav = document.createElement('canvas'); this.nav.width = NAV.w; this.nav.height = NAV.h; this.navCtx = this.nav.getContext('2d'); }
     const c = this.ctx = this.navCtx, W = NAV.w / 2, H = NAV.h / 2, top = 11, foot = radio ? 11 : 0;
     c.setTransform(2, 0, 0, 2, 0, 0);
     c.save(); c.beginPath(); c.rect(0, top, W, H - top - foot); c.clip();
@@ -166,9 +166,7 @@ export class Hud {
     this.text(clock, 4, 2, WHITE, 1, 0, null); this.text(temp + '°C', W - 4, 2, WHITE, 1, 1, null);
     if (radio) this.text(radio, W / 2, H - 9, YELLOW, 1, 0.5, null);
     this.ctx = own;
-    const d = new Uint32Array(c.getImageData(0, 0, NAV.w, NAV.h).data.buffer), o = this.navPixels ||= new Uint32Array(NAV.w * NAV.h);
-    for (let y = 0; y < NAV.h; y++) for (let x = 0; x < NAV.w; x++) o[(NAV.h - 1 - y) * NAV.w + x] = d[y * NAV.w + x] & 0xffffff;
-    return this.navBytes ||= new Uint8Array(o.buffer);
+    return this.nav;
   }
   // The map round the car, heading up, with the traffic on it; (cx, cy) is the car, r how far the picture reaches
   around(car, cars, cx, cy, r, s) {

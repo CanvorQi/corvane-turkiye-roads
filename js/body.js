@@ -279,6 +279,7 @@ function band(b, g, e, [y0, y1], out, tile, c, strip) {
 // ---------- Lamps that are lit ----------
 // Triangles in the axes of the car, without colour: { tail, brake, left, right, reverse, head }
 const kits = new Map();
+export const keepKit = (spec, kit) => kits.set(spec.look, kit); // made elsewhere
 export function lampKit(spec) {
   if (kits.has(spec.look)) return kits.get(spec.look);
   const g = shape(spec), { X } = g, k = spec.look, H = k.lamp || {}, B = k.tailLamp || {}, front = p => [p[0] * 0.3, 0, -1], back = p => [p[0] * 0.3, 0, 1];

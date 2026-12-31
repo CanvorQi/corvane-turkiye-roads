@@ -155,3 +155,10 @@ Son güncelleme: 31 Aralık 2026, sürüm 1.5
 - [ ] Fareyle bakınma hızını oynayarak onayla
 - [ ] Yeni arayüzü telefonda dene
 - [ ] Kullanılmayan `js/layout.js` silinsin mi, karar bekliyor
+
+## Hız (1.5.1)
+
+- [x] Trafikteki arabaların modelleri arka planda hazırlanıyor, sürüş sırasında takılma yapmıyor
+- [x] Araç içi harita ekranı ve gösterge çizimi hafifletildi
+- [x] Ekran kartı yetişemezse çözünürlük kademeli düşüyor, yer açılınca geri çıkıyor
+- [ ] Tarayıcıyı Windows'ta "Yüksek performans" ekran kartına alıp dene

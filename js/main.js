@@ -3,7 +3,7 @@ import { makeCar, place, shift, step } from './physics.js';
 import * as world from './world.js';
 import { SPAN, landChunk, pieces, roadPiece, sideRoad } from './scenery.js';
 import { IDENTITY, Renderer, camera, mul, perspective, pose } from './gl.js';
-import { carMesh, lampKit, wheel, wheelR, wheelX } from './body.js';
+import { carMesh, keepKit, lampKit, wheel, wheelR, wheelX } from './body.js';
 import { quad } from './models.js';
 import { cockpitMesh, moving, screenOf, seat, steeringMesh, turned } from './cockpit.js';
 import { HOURS, WEATHERS, Weather, showHour } from './sky.js';
@@ -11,15 +11,15 @@ import { STATIONS } from './radio.js';
 import { T } from './textures.js';
 import { Audio } from './audio.js';
 import { Input } from './input.js';
-import { Hud, NAV, YELLOW } from './hud.js';
+import { Hud, YELLOW } from './hud.js';
 import { Intro } from './intro.js';
 import { LOOKING, PIXELS, loadSettings, saveSettings, settingsItems } from './settings.js';
 import { HEADS, LAMPS } from './signs.js';
 import { LEVELS, Traffic, asSeen, phase } from './traffic.js';
-import { vehicle } from './fleet.js';
+import { FLEET, paintOf, plainVehicle } from './fleet.js';
 import { Life } from './life.js';
 
-export const VERSION = '1.5';
+export const VERSION = '1.5.1';
 const { CHUNK, JUNCTIONS, STEP, TOWNS, road } = world, SIDES = [...world.SIDES, ...world.STREETS];
 // Where a drive can begin
 const STARTS = ['İZMİR', 'SELÇUK', 'AYDIN', 'NAZİLLİ', 'DENİZLİ', 'ÇARDAK', 'DİNAR', 'KEÇİBORLU', 'ISPARTA', 'EĞİRDİR', 'BURDUR', 'ÇELTİKÇİ', 'AĞLASUN', 'SANDIKLI', 'AFYONKARAHİSAR', 'ŞUHUT', 'SENİRKENT', 'ULUBORLU', 'AKŞEHİR', 'ILGIN', 'KONYA', 'BEYŞEHİR', 'ŞARKİKARAAĞAÇ', 'GELENDOST', 'ÇUMRA', 'KARAMAN', 'BOZKIR', 'SEYDİŞEHİR', 'KUŞADASI', 'SÖKE', 'URLA', 'SEFERİHİSAR', 'ALAÇATI', 'ÇEŞME', 'AKSEKİ', 'MANAVGAT', 'SERİK', 'ANTALYA', 'BUCAK', 'ÇİNE', 'MUĞLA', 'TAVAS', 'KEMER', 'FİNİKE', 'KAŞ', 'FETHİYE', 'KÖYCEĞİZ', 'MANİSA', 'SALİHLİ', 'ALAŞEHİR'];
@@ -370,7 +370,8 @@ function moveCamera(dt) {
   cam.h = cam.follow + cam.swing + free.x;
   let want = (4.4 + spec.half) * free.zoom + clamp(c.ax * 0.14, -0.5, 0.5) + Math.abs(c.forward) * 0.03;
   // Not through a house
-  for (let d = 2.5; d < want; d += 0.5) if (world.blocked(c.x - Math.sin(cam.h) * d * Math.cos(free.y), c.z + Math.cos(cam.h) * d * Math.cos(free.y))) { want = Math.max(2.4, d - 0.5); if (cam.dist > want) cam.dist = want; break; }
+  const walls = world.wallsNear(c.x, c.z, want + 1);
+  if (walls.length) for (let d = 2.5; d < want; d += 0.5) if (world.blocked(walls, c.x - Math.sin(cam.h) * d * Math.cos(free.y), c.z + Math.cos(cam.h) * d * Math.cos(free.y))) { want = Math.max(2.4, d - 0.5); if (cam.dist > want) cam.dist = want; break; }
   cam.dist = cam.dist == null ? want : cam.dist + (want - cam.dist) * Math.min(1, 3 * dt);
   const flat = cam.dist * Math.cos(free.y), x = c.x - Math.sin(cam.h) * flat, z = c.z + Math.cos(cam.h) * flat, tilt = c.pitch * Math.cos(cam.swing + free.x);
   const y = Math.max(c.y + 2.35 * Math.sqrt(free.zoom) + Math.sin(free.y) * cam.dist - Math.sin(tilt) * cam.dist * 0.8, world.ground(x, z) + (free.y < 0 ? 0.5 : 1.1));
@@ -380,9 +381,19 @@ function moveCamera(dt) {
 }
 
 // ---------- Drawing ----------
-// Builds pieces of the world around the camera, a few milliseconds at a time, and forgets those left behind
+// Builds pieces of the world around the camera, a few milliseconds at a time, and forgets those left behind. What is needed is
+// only looked up again after some metres
+let queue = [], scanned = null;
 function stream(budget) {
-  const look = PIXELS[settings.pixels], t0 = performance.now(), ci = Math.floor(cam.x / CHUNK), cj = Math.floor(cam.z / CHUNK), wanted = [];
+  const t0 = performance.now();
+  if (!scanned || scanned.pixels !== settings.pixels || Math.hypot(scanned.x - cam.x, scanned.z - cam.z) > 20) { scanned = { x: cam.x, z: cam.z, pixels: settings.pixels }; queue = needed(); }
+  let n = 0;
+  while (n < queue.length) { queue[n++][1](); if (performance.now() - t0 > budget) break; }
+  queue.splice(0, n);
+  return queue.length;
+}
+function needed() {
+  const look = PIXELS[settings.pixels], ci = Math.floor(cam.x / CHUNK), cj = Math.floor(cam.z / CHUNK), wanted = [];
   const seek = (cache, reach, detail, tax) => {
     const n = Math.ceil(reach / CHUNK);
     for (let i = ci - n; i <= ci + n; i++) for (let j = cj - n; j <= cj + n; j++) {
@@ -402,9 +413,7 @@ function stream(budget) {
   });
   strips(roads, k => road[k * SPAN + SPAN / 2] || road[k * SPAN], roadPiece);
   strips(sides, k => SIDES[k].pts[SIDES[k].pts.length >> 1], k => sideRoad(SIDES[k]));
-  wanted.sort((a, b) => a[0] - b[0]);
-  for (const [, build] of wanted) { build(); if (performance.now() - t0 > budget) break; }
-  return wanted.length;
+  return wanted.sort((a, b) => a[0] - b[0]);
 }
 
 const meshFor = (kind, make) => { const k = `${kind}/${save.car}/${save.paint}`; if (!meshes.has(k)) meshes.set(k, r.mesh(make(car.spec, PAINT[save.paint]))); return meshes.get(k); };
@@ -422,18 +431,30 @@ function lampsOf(b, at, spec, { brake, tail, left, right, reverse, head }) {
   if (right) light(kit.right, [1, 0.58, 0.08]);
   if (head) light(kit.head, head > 1 ? [1, 1, 1] : [1, 0.95, 0.8]);
 }
-// Meshes of the traffic: at most one new one per picture unless it is close by, and only as many as are of use are kept
-const bodies = new Map();
-let built = 0;
-function bodyOf(o, d) {
-  const k = o.model + '/' + o.paint;
-  let m = bodies.get(k);
-  if (m) bodies.delete(k);
-  else { if (built === clock && d > 70) return null; built = clock; m = r.mesh(vehicle(o.model, o.paint)); }
-  bodies.set(k, m);
-  if (bodies.size > 72) { const [old, q] = bodies.entries().next().value; r.free(q); bodies.delete(old); }
-  return m;
+// Bodies of the traffic, one for each model and in any colour. They are made by a worker, all of them while the menus are up;
+// a car whose body is not there yet stays out of sight for that moment. Without a worker they are made here, one at a time
+const bodies = new Map(), asked = new Set(), made = [];
+const bodyKey = (model, paint) => (FLEET[model].build ? model + '/' + paint : model);
+let builder = null, built = 0;
+try {
+  builder = new Worker(new URL('./builder.js', import.meta.url), { type: 'module' });
+  builder.onmessage = e => made.push(e.data);
+  builder.onerror = () => { builder = null; asked.clear(); };
+} catch { /* made here instead */ }
+function askBody(model, paint) {
+  const k = bodyKey(model, paint);
+  if (asked.has(k)) return;
+  asked.add(k); builder.postMessage([model, paint]);
 }
+function bodyOf(o) {
+  const m = bodies.get(bodyKey(o.model, o.paint));
+  if (m) { r.paint(paintOf(o.paint)); return m; }
+  if (builder) askBody(o.model, o.paint);
+  else if (built !== clock) { built = clock; made.push({ model: o.model, paint: o.paint, data: plainVehicle(o.model, o.paint) }); }
+  return null;
+}
+// Two at most go to the graphics card with each picture
+function takeBodies() { for (const q of made.splice(0, 2)) { bodies.set(bodyKey(q.model, q.paint), r.mesh(q.data)); if (q.lamps) keepKit(FLEET[q.model].spec, q.lamps); } }
 // Street lamps and lit forecourts near the camera, found again whenever it enters another chunk
 let lampKey = '', lampList = [], parkKey = '', parked = [];
 // Cars at the kerb within reach, with the slope they stand on
@@ -480,7 +501,7 @@ function falling(b, eye) {
 }
 function others(eye, look, seen) {
   const fxs = [], dark = dusk(), side = [Math.cos(eye.h), Math.sin(eye.h)];
-  gatherParked(eye);
+  gatherParked(eye); takeBodies();
   if (sky.night > 0.3) for (const [x, y, z, own] of lampList) if (own) quad(fxs, [[x - side[0] * 0.2, y - 0.07, z - side[1] * 0.2], [x + side[0] * 0.2, y - 0.07, z + side[1] * 0.2], [x + side[0] * 0.2, y + 0.07, z + side[1] * 0.2], [x - side[0] * 0.2, y + 0.07, z - side[1] * 0.2]], T.GLOW, [1, 0.86, 0.58]);
   life.show(clock, eye, Math.min(look.far, sky.far), seen, (name, make, x, y, z, h, pitch, roll) => { if (!meshes.has(name)) meshes.set(name, r.mesh(make())); r.draw(meshes.get(name), pose(x, y, z, h, pitch, roll)); });
   // Steam over the hot springs
@@ -535,10 +556,12 @@ function scene(eye, fov, rect = null) {
   r.begin(vp, [eye.x, eye.y, eye.z], sky, shine(eye), [eye.h, eye.pitch, tan * w / h * (rect ? -1 : 1), tan], rect);
   const seen = (o, size) => { const dx = o.x - eye.x, dz = o.z - eye.z, along = dx * fx + dz * fz; return along > -size && Math.abs(dx * fz - dz * fx) < (Math.max(0, along) + size) * spread + size; };
   const draw = o => r.draw(o.mesh);
-  for (const [k, c] of near) if (seen(c, 125)) draw(c);
+  // From near to far, so that what is hidden costs little; the mirror leaves out the small things far off
+  const away = q => Math.hypot(q.x - eye.x, q.z - eye.z), most = rect ? 500 : Infinity;
+  for (const [, c] of [...near.values()].filter(c => seen(c, 125)).map(c => [away(c), c]).sort((a, b) => a[0] - b[0])) draw(c);
   for (const [k, c] of far) if (!near.has(k) && seen(c, 125)) draw(c);
-  for (const q of roads) if (q && seen(q, 100)) draw(q);
-  for (const q of sides) if (q && seen(q, 200)) draw(q);
+  for (const q of roads) if (q && seen(q, 100) && away(q) < most) draw(q);
+  for (const q of sides) if (q && seen(q, 200) && away(q) < most) draw(q);
 
   r.bare();
   others(eye, look, seen);
@@ -583,8 +606,8 @@ function interior(fov) {
   // The map on the screen, a few times a second
   const m = screenOf(spec), sheet = [], fresh = clock - navAt > 0.06 || clock < navAt;
   if (fresh) navAt = clock;
-  quad(sheet, [[m.x0, m.y0, m.z], [m.x1, m.y0, m.z], [m.x1, m.y1, m.z], [m.x0, m.y1, m.z]], T.WHITE, [1, 1, 1]);
-  r.picture(sheet, fresh ? hud.dash(car, traffic.all(), { clock: showHour(hour), temp: weather.temperature(hour, car.y), radio: spec.inside.screen ? STATIONS[save.station].name : null }) : null, NAV.w, NAV.h);
+  quad(sheet, [[m.x0, m.y1, m.z], [m.x1, m.y1, m.z], [m.x1, m.y0, m.z], [m.x0, m.y0, m.z]], T.WHITE, [1, 1, 1]); // a canvas has its first row on top
+  r.picture(sheet, fresh ? hud.dash(car, traffic.all(), { clock: showHour(hour), temp: weather.temperature(hour, car.y), radio: spec.inside.screen ? STATIONS[save.station].name : null }) : null);
   const spot = (u, v, z) => { const q = [0, 1, 3].map(i => vp[i] * u + vp[4 + i] * v + vp[8 + i] * z + vp[12 + i]); return [(q[0] / q[2] + 1) / 2 * hud.w, (1 - q[1] / q[2]) / 2 * hud.h]; };
   const [a0, b0] = spot(m.x0, m.y1, m.z), [a1, b1] = spot(m.x1, m.y0, m.z);
   // On a narrow upright display the screen can lie outside the picture; then the radar stays
@@ -599,7 +622,7 @@ function interior(fov) {
 
 // ---------- Loop ----------
 function resize() {
-  const look = PIXELS[settings.pixels], W = innerWidth, H = innerHeight, a = W / H, rows = Math.min(look.rows, Math.round(Math.min(W, H) * (devicePixelRatio || 1)));
+  const look = PIXELS[settings.pixels], W = innerWidth, H = innerHeight, a = W / H, rows = Math.round(Math.min(look.rows, Math.min(W, H) * (devicePixelRatio || 1)) * (look.clean ? detail : 1));
   const fitTo = (short, long) => (a >= 1 ? [Math.min(long, Math.round(short * a)), short] : [short, Math.min(long, Math.round(short / a))]);
   [view.width, view.height] = fitTo(rows, rows * 2.4);
   view.style.imageRendering = look.clean ? 'auto' : 'pixelated';
@@ -653,13 +676,26 @@ function rush() {
   return k;
 }
 
+// When the graphics card cannot follow, the picture gets coarser step by step, and finer again once there is room.
+// The middle of forty frames counts, so that a single hitch changes nothing
+let detail = 1, paces = [], paceAt = 0, tried = 0, patience = 15000;
+function keepUp(now) {
+  if (paceAt && now - paceAt < 250) paces.push(now - paceAt);
+  paceAt = now;
+  if (paces.length < 40) return;
+  const mid = paces.sort((a, b) => a - b)[20], was = detail;
+  paces = [];
+  if (mid > 21) { if (tried && now - tried < 5000) patience = Math.min(patience * 2, 240000); detail = Math.max(0.5, detail * 0.85); tried = now; }
+  else if (mid < 17.5 && detail < 1 && now - tried > patience) { detail = Math.min(1, detail / 0.85); tried = now; }
+  if (detail !== was) resize();
+}
 let last = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = clamp((now - last) / 1000 || 0.016, 0.001, 0.05);
   last = now; clock += dt;
   input.poll();
-  if (state === 'drive') { advance(dt, input.drive()); arrive(dt); }
+  if (state === 'drive') { advance(dt, input.drive()); arrive(dt); keepUp(now); }
   notices = notices.filter(n => (n.t -= dt) > 0);
   render(dt, 5);
 }
@@ -674,6 +710,10 @@ function render(dt, budget) {
     scene(cam, fov);
     if (cabin()) interior(fov);
   }
+  // The gauges are drawn thirty times a second at most
+  if (state === 'drive' && hudState === state && clock - hudAt < 0.03) { sound(); return; }
+  const since = Math.min(0.1, clock - hudAt);
+  hudAt = clock; hudState = state;
   hud.clear();
   if (state === 'gate') { hud.shade(1); hud.pixels('BIHUNE GAMES', hud.w / 2, hud.h * 0.42, '#f6efdc', 2, 0.5); if (clock % 1 < 0.6) hud.text(input.touch ? 'DOKUN' : 'BİR TUŞA BAS VEYA TIKLA', hud.w / 2, hud.h * 0.56, YELLOW, 1, 0.5); }
   else if (state === 'intro') { if (intro.draw(hud, dt)) title(); }
@@ -681,18 +721,23 @@ function render(dt, budget) {
   else if (inGarage()) hud.garage(car.spec, items, selected, input.touch, stage.inside && !onRoad);
   else if (state === 'map' || state === 'pick') hud.fullMap(car, input.touch, state === 'pick' ? { name: save.from, starts: STARTS } : null, mapActs);
   else if (panel) hud.panel(panel, items, selected);
-  else hud.drive({ car, at, dir, cars: traffic.all(), notices, arrival, clock, inside: cam.view === COCKPIT, screen: cam.view === COCKPIT ? navBox : null, when: showHour(hour) + '  ' + weather.temperature(hour, car.y) + '°C', blink: blinks(), beams: beams(), running, dt, locked: settings.look && !input.touch && !document.pointerLockElement ? 'FAREYLE BAKINMAK İÇİN TIKLA' : null });
+  else hud.drive({ car, at, dir, cars: traffic.all(), notices, arrival, clock, inside: cam.view === COCKPIT, screen: cam.view === COCKPIT ? navBox : null, when: showHour(hour) + '  ' + weather.temperature(hour, car.y) + '°C', blink: blinks(), beams: beams(), running, dt: since, locked: settings.look && !input.touch && !document.pointerLockElement ? 'FAREYLE BAKINMAK İÇİN TIKLA' : null });
+  sound();
+}
+let hudAt = 0, hudState = '';
+function sound() {
   audio.update(state === 'drive' ? car : null, inMenu() ? 'menu' : null, state === 'drive' ? rush() : 0, { station: onRoad ? STATIONS[save.station].id : null, rain: onRoad ? weather.rain * (1 - weather.snowAt(car.y)) : 0, inside: cam.view === COCKPIT, running, shore: onRoad ? life.shore : 0, gulls: sky.night < 0.4 && weather.rain < 0.3, horn: state === 'drive' && (input.held('KeyH') || input.pressed('horn')) });
 }
 
 try {
   r = new Renderer(view);
+  if (builder) for (const [model, f] of Object.entries(FLEET).sort((a, b) => b[1].share - a[1].share)) askBody(model, 0);
 
   fit();
   applySettings();
   addEventListener('resize', resize);
   requestAnimationFrame(frame);
-  if (location.hash.startsWith('#debug')) window.game = { free, stage, get car() { return car; }, get at() { return at; }, get state() { return state; }, cam, near, far, roads, sides, world, press, advance, render, place, hud, traffic, life, settings, applySettings, title, start, save, weather, set hour(v) { hour = v; }, get hour() { return hour; }, get gear() { return { signal, hazard, high, running, beams: beams(), wipe }; }, get items() { return items.map(i => i.label); } };
+  if (location.hash.startsWith('#debug')) window.game = { free, stage, bodies, get detail() { return detail; }, get car() { return car; }, get at() { return at; }, get state() { return state; }, cam, near, far, roads, sides, world, press, advance, render, place, hud, traffic, life, settings, applySettings, title, start, save, weather, set hour(v) { hour = v; }, get hour() { return hour; }, get gear() { return { signal, hazard, high, running, beams: beams(), wipe }; }, get items() { return items.map(i => i.label); } };
 } catch (e) {
   console.error(e);
   document.getElementById('error').hidden = false;

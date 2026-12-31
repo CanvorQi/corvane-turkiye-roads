@@ -1,6 +1,6 @@
 # Corvane: Türkiye Roads
 
-**Sürüm 1.5**, Bihune Games
+**Sürüm 1.5.1**, Bihune Games
 
 Türkiye yollarında sakin bir uzun yol oyunu. Polis, görev, süre, para ve hasar yok. Ana yol eski devlet yoluyla İzmir → Isparta → Eğirdir: Selçuk, Aydın, Nazilli, Denizli, Çardak, Dinar, Keçiborlu (oyunda 44,6 km). Keçiborlu'dan sonra Burdur yolu ayrılır; Burdur, Çeltikçi ve Ağlasun üzerinden Isparta'ya bağlanır (oyunda 10,7 km). Dinar'dan sonra Afyon halkası başlar: Sandıklı, Afyonkarahisar, Şuhut, Senirkent ve Uluborlu üzerinden Keçiborlu'dan önce anayola döner (oyunda 22,1 km). Sandıklı ile Şuhut'u dar bir ilçe yolu bağlar (oyunda 2,8 km). Afyonkarahisar'dan sonra Konya halkası ayrılır: Akşehir, Ilgın, Konya, Beyşehir, Şarkikaraağaç ve Gelendost üzerinden Eğirdir'e iner (oyunda 44,4 km). Konya'dan Karaman halkası ayrılır: Çumra ovasından Karaman'a, oradan Güneysınır, Bozkır ve Seydişehir üzerinden Beyşehir'e çıkar (oyunda 29,3 km). Seydişehir'den Antalya halkası ayrılır: Akseki geçidinden Manavgat, Side, Serik ve Antalya'ya iner, Bucak üzerinden Çeltikçi'ye çıkar (oyunda 28,1 km). Güneybatıda üç yol daha var: Aydın'dan Çine, Yatağan, Muğla, Kale ve Tavas üzerinden Denizli'ye (oyunda 23 km); Antalya'dan Likya sahili boyunca Kemer, Finike, Demre, Kaş, Kalkan, Fethiye, Göcek, Ortaca ve Köyceğiz üzerinden Muğla'ya (36,1 km); İzmir'den Manisa, Turgutlu, Salihli, Alaşehir ve Sarıgöl üzerinden Sarayköy'e (21,5 km). Demre ve Sakar geçitlerindeki çok sayıda keskin viraj bu ölçeğe sığmadığı için yerlerinde ikişer geniş viraj var. Batıda dört Ege yolu var: Selçuk'tan Kuşadası ve Söke üzerinden Ortaklar'a (oyunda 5,6 km), İzmir'den Urla, Seferihisar, Gümüldür ve Özdere üzerinden Kuşadası yoluna (11,5 km), Urla'dan Alaçatı ve Çeşme'ye (4,9 km), Alaçatı'dan Ildır, Balıklıova ve Gülbahçe üzerinden Urla yönüne (4,2 km). Yol üç yerde biter: İzmir, Eğirdir ve Çeşme. Açılışta saati ve havayı seçersin; YOLA ÇIK haritayı açar, 50 yerden nereden başlayacağını orada işaretlersin (tıklama ya da oklar, sonra YOLA ÇIK ya da Enter). Varış yoktur, istediğin yöne sürersin.
 
@@ -129,7 +129,7 @@ Harita küçültüldüğü için virajlar gerçektekinden dardır; bu yüzden la
 - `js/locals.js`: arka sokaklarda gezen arabalar.
 - `js/route.js`: iki yer arasındaki en kısa yol ve sıradaki dönüş.
 - `js/physics.js`: SI birimleriyle araç fiziği. `js/cars.js`: araçlar; vites kutusu modele bağlıdır. `js/looks.js`: her aracın dış çizgileri. `js/body.js`: gövde, far ve jantları bu çizgilerden kurar.
-- `js/traffic.js`: diğer araçlar ve trafik ışıkları. `js/fleet.js`: araçların modelleri. `js/signs.js`: KGM standardına göre levhalar.
+- `js/traffic.js`: diğer araçlar ve trafik ışıkları. `js/fleet.js`: araçların modelleri. `js/builder.js`: bu modelleri arka planda (worker) hazırlar. `js/signs.js`: KGM standardına göre levhalar.
 - `js/life.js`: türbinler, değirmenler, tekneler, sürüler ve tarladaki traktörler.
 - `js/hud.js`: arayüz. `js/map.js`: harita çizimi; tam harita, radar ve arabadaki ekran aynı çizimi kullanır. `js/font.js`: logonun ve arabadaki göstergelerin piksel yazı tipi. `js/settings.js`: ayarlar.
 - `js/sky.js`: saat, hava ve ışık. `js/radio.js`: istasyonlar ve besteleri. `js/cockpit.js`: araba içleri.

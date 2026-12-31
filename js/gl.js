@@ -9,6 +9,7 @@ layout(location=0) in vec3 aPos;
 layout(location=1) in vec2 aUv;
 layout(location=2) in float aTile;
 layout(location=3) in vec4 aCol;
+uniform vec3 uPaint; // for whatever is marked by an alpha of 2
 uniform mat4 uView, uModel;
 uniform vec3 uBase;
 uniform vec2 uRes;
@@ -26,7 +27,7 @@ void main() {
     p.xy = floor(p.xy / p.w * g + 0.5) / g * p.w;
   }
   gl_Position = p;
-  vUv = aUv; vCol = aCol; vPos = w.xyz + uBase; vTile = aTile;
+  vUv = aUv; vCol = aCol.a > 1.5 ? vec4(aCol.rgb * uPaint, 1.0) : aCol; vPos = w.xyz + uBase; vTile = aTile;
 }`;
 
 const DITHER = `
@@ -47,6 +48,7 @@ uniform vec2 uSnow;          // how white the ground is, and from which height u
 uniform int uCones, uBulbs;  // headlights: position and strength, forward vector; street lamps: position and strength
 uniform vec4 uCone[6], uBulb[10];
 uniform vec2 uWay[6];
+uniform float uShine;
 in vec2 vUv; in vec4 vCol; in vec3 vPos, vNorm; flat in float vTile;
 out vec4 o;
 // What is seen in a polished surface: the sky, a dark skyline and the road
@@ -75,6 +77,7 @@ void main() {
     uv = (edge + clamp((q - edge) / max(fwidth(q), 1e-5), -0.5, 0.5)) / size;
   }
   vec4 t = textureGrad(uTex, vec3(uv, vTile), dx, dy);
+  if (uShine > 0.5) t.a = 0.0; // a screen, lit by itself
   vec3 light = uLight;
   float back = 0.0;
   for (int i = 0; i < uCones; i++) {
@@ -208,7 +211,7 @@ export class Renderer {
     return { vao, vbo, from, count: data.length / STRIDE };
   }
   shifted(data, [x, y, z]) {
-    const o = new Float32Array(data);
+    const o = data instanceof Float32Array && !(x || y || z) ? data : new Float32Array(data);
     if (x || y || z) for (let i = 0; i < o.length; i += STRIDE) { o[i] = data[i] - x; o[i + 1] = data[i + 1] - y; o[i + 2] = data[i + 2] - z; }
     return o;
   }
@@ -259,6 +262,8 @@ export class Renderer {
     if (bulbs.length) gl.uniform4fv(u['uBulb[0]'], bulbs.flat());
   }
 
+  paint(c) { this.gl.uniform3fv(this.main.u.uPaint, c); }
+
   // Snow only settles on the land, not on what moves about
   bare() { this.gl.uniform2f(this.main.u.uSnow, 0, 0); }
 
@@ -291,13 +296,24 @@ export class Renderer {
     this.draw(this.dynamic, IDENTITY, 0, data.length / STRIDE);
   }
 
-  // The same with a picture of its own instead of the tiles, such as the map in the dash. pixels: rgba bytes, lowest row first, or null to keep the last
-  picture(data, pixels, w, h) {
+  // The same with a picture of its own instead of the tiles, such as the map in the dash. canvas: where it was drawn, or null to keep the last
+  picture(data, canvas) {
     const gl = this.gl, k = gl.TEXTURE_2D_ARRAY, made = !this.own;
     gl.bindTexture(k, this.own ||= gl.createTexture());
     if (made) { gl.texParameteri(k, gl.TEXTURE_MAX_LEVEL, 0); for (const f of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(k, f, gl.NEAREST); }
-    if (pixels) gl.texImage3D(k, 0, gl.RGBA8, w, h, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    if (canvas) { // by way of a flat texture: straight into a layer, the browser would fetch the canvas back from the graphics card first
+      const { width: w, height: h } = canvas, flat = gl.TEXTURE_2D;
+      if (made) { gl.texImage3D(k, 0, gl.RGBA8, w, h, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); this.sheet = gl.createTexture(); this.lens = gl.createFramebuffer(); }
+      gl.bindTexture(flat, this.sheet);
+      gl.texImage2D(flat, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.lens);
+      gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, flat, this.sheet, 0);
+      gl.copyTexSubImage3D(k, 0, 0, 0, 0, 0, 0, w, h);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    }
+    gl.uniform1f(this.main.u.uShine, 1);
     this.drawDynamic(data);
+    gl.uniform1f(this.main.u.uShine, 0);
     gl.bindTexture(k, this.tiles);
   }
 }
