@@ -1,9 +1,10 @@
-import { CARS, GARAGE, PAINT, PAINT_NAMES, TUNING, setting, tuned as tunedCar } from './cars.js';
+import { CARS, GARAGE, MAKERS, PAINT, PAINT_NAMES, TUNING, setting, tuned as tunedCar } from './cars.js';
 import { makeCar, place, shift, step } from './physics.js';
 import * as world from './world.js';
 import { SPAN, landChunk, pieces, roadPiece, sideRoad } from './scenery.js';
 import { IDENTITY, Renderer, camera, mul, perspective, pose } from './gl.js';
-import { RIMS, carMesh, quad, wheel, wheelX } from './models.js';
+import { carMesh, lampKit, wheel, wheelR, wheelX } from './body.js';
+import { quad } from './models.js';
 import { cockpitMesh, moving, screenOf, seat, steeringMesh, turned } from './cockpit.js';
 import { HOURS, WEATHERS, Weather, showHour } from './sky.js';
 import { STATIONS } from './radio.js';
@@ -12,14 +13,14 @@ import { Audio } from './audio.js';
 import { Input } from './input.js';
 import { Hud, NAV, YELLOW } from './hud.js';
 import { Intro } from './intro.js';
-import { PIXELS, loadSettings, settingsItems } from './settings.js';
+import { LOOKING, PIXELS, loadSettings, saveSettings, settingsItems } from './settings.js';
 import { HEADS, LAMPS } from './signs.js';
 import { LEVELS, Traffic, asSeen, phase } from './traffic.js';
 import { vehicle } from './fleet.js';
 import { Life } from './life.js';
 
-export const VERSION = '1.3';
-const { CHUNK, JUNCTIONS, SIDES, STEP, TOWNS, road } = world;
+export const VERSION = '1.5';
+const { CHUNK, JUNCTIONS, STEP, TOWNS, road } = world, SIDES = [...world.SIDES, ...world.STREETS];
 // Where a drive can begin
 const STARTS = ['İZMİR', 'SELÇUK', 'AYDIN', 'NAZİLLİ', 'DENİZLİ', 'ÇARDAK', 'DİNAR', 'KEÇİBORLU', 'ISPARTA', 'EĞİRDİR', 'BURDUR', 'ÇELTİKÇİ', 'AĞLASUN', 'SANDIKLI', 'AFYONKARAHİSAR', 'ŞUHUT', 'SENİRKENT', 'ULUBORLU', 'AKŞEHİR', 'ILGIN', 'KONYA', 'BEYŞEHİR', 'ŞARKİKARAAĞAÇ', 'GELENDOST', 'ÇUMRA', 'KARAMAN', 'BOZKIR', 'SEYDİŞEHİR', 'KUŞADASI', 'SÖKE', 'URLA', 'SEFERİHİSAR', 'ALAÇATI', 'ÇEŞME', 'AKSEKİ', 'MANAVGAT', 'SERİK', 'ANTALYA', 'BUCAK', 'ÇİNE', 'MUĞLA', 'TAVAS', 'KEMER', 'FİNİKE', 'KAŞ', 'FETHİYE', 'KÖYCEĞİZ', 'MANİSA', 'SALİHLİ', 'ALAŞEHİR'];
 const townOf = name => TOWNS.find(t => t.name === name), townSpot = name => world.PLACES.find(p => p.name === name);
@@ -32,8 +33,14 @@ const VIEWS = ['DIŞ KAMERA', 'SÜRÜCÜ GÖZÜ', 'KAPUT KAMERASI'], KINDS = [''
 const view = document.getElementById('view'), overlay = document.getElementById('hud');
 const settings = loadSettings(), hud = new Hud(overlay), audio = new Audio(), traffic = new Traffic(), life = new Life();
 let state = 'gate', items = [], selected = 0, panel = null, onRoad = false, intro = null;
-let car, dir = 1, at = null, clock = 0, notices = [], arrival = null, place0 = null, r, wheels;
-const cam = { view: CHASE, x: 0, y: 0, z: 0, h: 0, pitch: 0, swing: 0, look: 0 };
+let car, dir = 1, at = null, clock = 0, notices = [], arrival = null, place0 = null, quarter0 = null, r, rolled = 0;
+const cam = { view: CHASE, x: 0, y: 0, z: 0, h: 0, pitch: 0, swing: 0, look: 0, turn: 0, tilt: 0 };
+// Looking about with the mouse: angles away from straight on, how close the camera follows, seconds since the last move
+const free = { x: 0, y: 0, zoom: 1, idle: 0, was: 2 };
+// The car on show in the garage: angle round it, height and distance of the eye, or a look round inside
+const stage = { a: 0.75, up: 0.16, far: 6.6, held: false, inside: false, x: 0, y: 0 };
+const inGarage = () => state === 'garage' || state === 'workshop';
+const cabin = () => (inMenu() ? inGarage() && stage.inside : cam.view === COCKPIT);
 const save = load(), meshes = new Map(), near = new Map(), far = new Map(), roads = Array(pieces).fill(null), sides = SIDES.map(() => null);
 const weather = new Weather(save.weather);
 let hour = HOURS[save.hour], sky = weather.look(hour, 3000);
@@ -61,6 +68,7 @@ function show(next, list = [], info = null, pick = 0) {
   state = next; items = list; selected = pick; panel = info;
   document.body.classList.toggle('driving', next === 'drive');
   input.release();
+  if (next === 'drive') grab(); else if (document.pointerLockElement) document.exitPointerLock();
 }
 function today() { hour = HOURS[save.hour]; weather.set(save.weather); }
 function title(pick = 0) {
@@ -88,9 +96,13 @@ function about(back) {
 }
 function garage() {
   const flip = d => { save.car = GARAGE[(GARAGE.indexOf(save.car) + d + GARAGE.length) % GARAGE.length]; store(); fit(); };
+  if (!inGarage()) Object.assign(stage, { a: 0.75, up: 0.16, far: 6.6, held: false, inside: false, x: 0, y: 0 });
+  const maker = d => { const m = MAKERS[(MAKERS.indexOf(CARS[save.car].brand) + d + MAKERS.length) % MAKERS.length]; save.car = GARAGE.find(k => CARS[k].brand === m); store(); fit(); };
   show('garage', [
+    { label: 'MARKA', value: () => CARS[save.car].brand, adj: maker },
     { label: 'ARABA', value: () => `${GARAGE.indexOf(save.car) + 1}/${GARAGE.length}`, adj: flip },
     { label: 'RENK', value: () => PAINT_NAMES[save.paint], adj: d => { save.paint = (save.paint + d + PAINT.length) % PAINT.length; store(); } },
+    { label: 'BAKIŞ', value: () => (stage.inside ? 'İÇERİDEN' : 'DIŞARIDAN'), adj: () => { stage.inside = !stage.inside; stage.x = view.width > view.height ? -0.42 : 0; stage.y = 0; } },
     { label: 'ARAÇ AYARI', act: () => workshop(garage) },
     { label: 'YOLA ÇIK', act: () => pickStart(garage) },
     { label: 'GERİ', act: () => title(3) },
@@ -106,16 +118,17 @@ function workshop(back) {
   ]);
 }
 let leaveMap = null;
-function openMap(back) { leaveMap = back; hud.zoom = 0; hud.pan = [0, 0]; audio.beep([587], 0.05); show('map'); }
+function openMap(back) { leaveMap = back; if (onRoad) hud.openMap(car.x, car.z, 6); else hud.openMap(0, 0); audio.beep([587], 0.05); show('map'); }
 // The same map before a drive, to choose where it begins
 function pickStart(back) { openMap(back); state = 'pick'; }
-function choosePlace(name) { if (name === save.from) return; save.from = name; store(); fit(); hud.pan = [0, 0]; audio.beep([520], 0.05); }
+function choosePlace(name) { if (name === save.from) return; save.from = name; store(); fit(); audio.beep([520], 0.05); }
 // The next place in the direction of an arrow: near, and not too far to the side
 function stepPlace(dx, dz) {
   const p = townSpot(save.from), far = q => { const x = q.x - p.x, z = q.z - p.z, on = x * dx + z * dz; return on > 0 ? on + 2 * Math.abs(x * dz - z * dx) : Infinity; };
   const best = STARTS.map(townSpot).sort((a, b) => far(a) - far(b))[0];
-  if (far(best) < Infinity) choosePlace(best.name);
+  if (far(best) < Infinity) { choosePlace(best.name); hud.view.x = best.x; hud.view.z = best.z; }
 }
+const mapActs = { close: () => closeMap(), start: () => { audio.beep([660]); start(); }, centre: () => { const p = state === 'pick' ? townSpot(save.from) : car; hud.openMap(p.x, p.z, Math.min(hud.view.s, 12)); } };
 function closeMap() { audio.beep([440], 0.05); leaveMap(); }
 
 function fit() {
@@ -126,7 +139,7 @@ function fit() {
   place(car, world, p.x, p.z, world.heading(s, dir));
   at = world.project(car.x, car.z);
   traffic.clear();
-  cam.swing = 0; cam.dist = null; cam.follow = car.h;
+  cam.swing = 0; cam.dist = null; cam.follow = car.h; free.x = free.y = 0;
 }
 function start() {
   input.manual = car.spec.box === 'manual';
@@ -134,7 +147,7 @@ function start() {
   notices = []; place0 = null; arrival = null; onRoad = true;
   signal = 0; hazard = false; high = false; running = true;
   today();
-  traffic.clear(); traffic.populate(at.s, true);
+  traffic.clear(); traffic.populate(at.s, true); traffic.streets(0, car, true);
   show('drive');
   if (STATIONS[save.station].id) say(radioSays(), '#f6efdc');
   say(input.manual ? (input.touch ? 'VİTES - / VİTES + İLE DEĞİŞTİR' : 'E: VİTES BÜYÜT   Q: KÜÇÜLT') : 'İYİ YOLCULUKLAR');
@@ -148,7 +161,7 @@ function pauseMenu(pick = 0) {
     { label: 'AYARLAR', act: () => openSettings(() => pauseMenu(4)) },
     { label: 'YOLA DÖN', act: () => { recover(); show('drive'); } },
     { label: 'ANA EKRAN', act: () => title() },
-  ], { title: 'MOLA', color: YELLOW, at: 0.48, lines: input.touch ? ['HARİTA İÇİN RADARA DOKUN.'] : ['W A S D: SÜR  BOŞLUK: EL FRENİ  E / Q: VİTES  I: KONTAK', 'Z / X: SİNYAL  F: DÖRTLÜ  H: KORNA  K: SELEKTÖR', 'L: FARLAR  J: UZUN FAR  N: SİLECEK  T: RADYO', 'M: HARİTA  C: KAMERA  V: ARKAYA BAK  R: YOLA DÖN'] }, pick);
+  ], { title: 'MOLA', color: YELLOW, at: 0.48, lines: input.touch ? ['HARİTA İÇİN RADARA DOKUN.'] : ['W A S D: SÜR  BOŞLUK: EL FRENİ  E / Q: VİTES  I: KONTAK', 'Z / X: SİNYAL  F: DÖRTLÜ  H: KORNA  K: SELEKTÖR', 'L: FARLAR  J: UZUN FAR  N: SİLECEK  T: RADYO', 'M: HARİTA  C: KAMERA  V: ARKAYA BAK  R: YOLA DÖN', 'FARE: BAKIN  TEKERLEK: UZAKLIK  TIKLA: ÖNE DÖN  Y: BAKIŞI SABİTLE'] }, pick);
 }
 // Controls of the driver besides the pedals
 let signal = 0, armed = false, hazard = false, lightMode = 0, high = false, wipers = 0, running = true, wipe = null, ticked = false, stroke = 0;
@@ -214,7 +227,7 @@ function press(code) {
   if (state === 'pick') {
     const d = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] }[code];
     if (d) stepPlace(...d);
-    if (code === 'KeyZ') hud.mapKey(code);
+    else hud.mapKey(code);
     if (code === 'Enter' || code === 'Space') { audio.beep([660]); start(); }
     if (['Escape', 'KeyP', 'KeyM'].includes(code)) closeMap();
     return;
@@ -230,6 +243,7 @@ function press(code) {
     if (code === 'KeyG') { settings.pixels = (settings.pixels + 1) % PIXELS.length; applySettings(); say('GÖRÜNTÜ: ' + PIXELS[settings.pixels].name); }
     if (code === 'KeyC') { cam.view = (cam.view + 1) % 3; say(VIEWS[cam.view]); }
     if (code === 'KeyR') recover();
+    if (code === 'KeyY') { if (settings.look) { free.was = settings.look; settings.look = 0; } else settings.look = free.was; saveSettings(settings); if (settings.look) grab(); else if (document.pointerLockElement) document.exitPointerLock(); say(settings.look ? 'BAKIŞ: ' + LOOKING[settings.look] : 'BAKIŞ SABİTLENDİ'); }
     if (code === 'KeyZ' || code === 'KeyX') setSignal(code === 'KeyZ' ? -1 : 1);
     if (code === 'KeyF') { hazard = !hazard; audio.click(); }
     if (code === 'KeyL') { lightMode = (lightMode + 1) % 3; audio.click(); say(LIGHTS[lightMode]); }
@@ -241,6 +255,7 @@ function press(code) {
     if ((code === 'KeyE' || code === 'KeyQ') && car.spec.box === 'manual') { if (shift(car, code === 'KeyE' ? 1 : -1)) audio.shift(); else if (!car.busy) audio.refuse(); }
     return;
   }
+  if (code === 'Escape' && performance.now() - loose < 250) return; // the same key that let the mouse go
   if (code === 'Escape' || code === 'KeyP') { if (state === 'pause') show('drive'); else if (state !== 'title') items.at(-1).act(); return; }
   const move = d => { selected = (selected + d + items.length) % items.length; audio.beep([440], 0.04); };
   if (code === 'ArrowUp' || code === 'KeyW') move(-1);
@@ -251,19 +266,60 @@ function press(code) {
 }
 const input = new Input({ key: press, gesture: () => audio.unlock() });
 
-overlay.addEventListener('click', e => {
-  if (wake()) return;
-  const box = overlay.getBoundingClientRect(), x = (e.clientX - box.left) / box.width * overlay.width, y = (e.clientY - box.top) / box.height * overlay.height;
-  if (state === 'pick') {
-    const near = hud.spots.map(q => [Math.hypot(q[1] - x, q[2] - y), q[0]]).sort((a, b) => a[0] - b[0])[0];
-    if (x > overlay.width - 56 && y < 24) closeMap();
-    else if (y > overlay.height - 29) { if (x > overlay.width - 90) { audio.beep([660]); start(); } }
-    else if (near?.[0] < 20) choosePlace(near[1]);
-    else hud.mapKey('KeyZ');
+// ---------- Mouse and fingers ----------
+const spotAt = e => { const b = overlay.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * hud.w, (e.clientY - b.top) / b.height * hud.h]; };
+const held = new Map(); // pointers that are down: id -> [x, y]
+let dragged = 0, loose = -1e9;
+// While driving the mouse belongs to the game, so that it can turn without end; the browser may refuse, then dragging does it
+function grab() { if (settings.look && !input.touch && !document.pointerLockElement) try { overlay.requestPointerLock()?.catch?.(() => {}); } catch { /* not allowed here */ } }
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && state === 'drive' && settings.look) { loose = performance.now(); pauseMenu(); } });
+function lookBy(du, dv) {
+  if (!settings.look) return;
+  const k = 0.0005 * settings.sense;
+  free.x += du * k; free.y += dv * k; free.idle = 0;
+}
+overlay.addEventListener('pointerdown', e => { if (!held.size) dragged = 0; held.set(e.pointerId, spotAt(e)); if (!document.pointerLockElement) try { overlay.setPointerCapture(e.pointerId); } catch { /* already gone */ } });
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => held.delete(e.pointerId));
+overlay.addEventListener('pointermove', e => {
+  if (document.pointerLockElement) { if (state === 'drive') lookBy(e.movementX, e.movementY); return; }
+  const [x, y] = spotAt(e), was = held.get(e.pointerId);
+  hud.pointer = e.pointerType === 'mouse' ? { x, y } : null;
+  if (!was) { // only passing over
+    const hit = hud.hits.findIndex(q => x >= q.x0 && x < q.x1 && y >= q.y0 && y < q.y1);
+    if (items[hit] && hit !== selected) selected = hit;
+    overlay.style.cursor = state === 'map' || state === 'pick' ? hud.buttonAt(x, y) || state === 'pick' && hud.spots.some(q => Math.hypot(q[1] - x, q[2] - y) < 12) ? 'pointer' : 'grab' : items[hit] ? 'pointer' : inGarage() ? 'grab' : 'default';
     return;
   }
-  if (state === 'map') { if (input.touch && !(x > overlay.width - 56 && y < 24)) hud.mapKey('KeyZ'); else closeMap(); return; }
-  if (state === 'drive') { const b = hud.radarBox; if (b && x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1) openMap(() => show('drive')); return; }
+  const du = x - was[0], dv = y - was[1], other = [...held].find(([id]) => id !== e.pointerId)?.[1];
+  dragged += Math.hypot(du, dv); held.set(e.pointerId, [x, y]);
+  if (dragged < 3) return;
+  const pinch = other ? Math.hypot(x - other[0], y - other[1]) / Math.max(4, Math.hypot(was[0] - other[0], was[1] - other[1])) : 1;
+  if (state === 'map' || state === 'pick') { if (other) { hud.dragMap(du / 2, dv / 2); hud.zoomMap(pinch, (x + other[0]) / 2, (y + other[1]) / 2); hud.view.s = hud.view.goal; } else hud.dragMap(du, dv); }
+  else if (inGarage() && !onRoad) { if (other) stage.far = clamp(stage.far / pinch, 4.2, 11); else turnStage(du, dv); }
+  else if (state === 'drive') lookBy(du * 3, dv * 3);
+});
+function turnStage(du, dv) {
+  stage.held = true;
+  if (stage.inside) { stage.x = clamp(stage.x - du * 0.007, -2.6, 2.6); stage.y = clamp(stage.y - dv * 0.007, -0.7, 0.8); }
+  else { stage.a -= du * 0.012; stage.up = clamp(stage.up + dv * 0.008, 0.02, 1.35); }
+}
+addEventListener('wheel', e => {
+  const k = Math.exp(-Math.sign(e.deltaY) * Math.min(1, Math.abs(e.deltaY) / 100) * 0.26);
+  if (state === 'map' || state === 'pick') hud.zoomMap(k * k, ...spotAt(e));
+  else if (inGarage() && !onRoad) stage.far = clamp(stage.far / k, 4.2, 11);
+  else if (state === 'drive') free.zoom = clamp(free.zoom / k, 0.7, 2.6);
+}, { passive: true });
+
+overlay.addEventListener('click', e => {
+  if (wake() || dragged > 3) return;
+  if (state === 'drive' && document.pointerLockElement) { free.x = free.y = 0; return; }
+  const [x, y] = spotAt(e);
+  if (state === 'pick' || state === 'map') {
+    const act = hud.buttonAt(x, y), near = hud.spots.map(q => [Math.hypot(q[1] - x, q[2] - y), q[0]]).sort((a, b) => a[0] - b[0])[0];
+    if (act) act(); else if (state === 'pick' && near?.[0] < (input.touch ? 20 : 12)) choosePlace(near[1]);
+    return;
+  }
+  if (state === 'drive') { const b = hud.radarBox; if (b && x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1) openMap(() => show('drive')); else grab(); return; }
   const hit = hud.hits.findIndex(q => x >= q.x0 && x < q.x1 && y >= q.y0 && y < q.y1);
   if (hit < 0 || !items[hit]) return;
   selected = hit;
@@ -276,32 +332,51 @@ const inMenu = () => !onRoad;
 const seen = () => asSeen(car, at, Math.cos(wrap(car.h - world.heading(at.s))), hazard);
 function moveCamera(dt) {
   const c = car, { spec } = c;
-  if (inMenu()) {
-    const a = c.h + Math.PI + 0.75 + Math.sin(clock * 0.16) * 0.5, d = 6.6, x = c.x + Math.sin(a) * d * -1, z = c.z + Math.cos(a) * d;
-    Object.assign(cam, { x, z, y: Math.max(world.ground(x, z) + 0.7, c.y + 1.5), h: a - (state === 'garage' || state === 'workshop' ? 0.1 : 0.3), pitch: -0.12 });
+  if (cam.fly) { Object.assign(cam, cam.fly); return; } // set from the console with #debug
+  const wide = view.width > view.height;
+  if (inMenu() && !cabin()) {
+    if (!inGarage()) {
+      const a = c.h + Math.PI + 0.75 + Math.sin(clock * 0.16) * 0.5, d = 6.6, x = c.x + Math.sin(a) * d * -1, z = c.z + Math.cos(a) * d;
+      Object.assign(cam, { x, z, y: Math.max(world.ground(x, z) + 0.7, c.y + 1.5), h: a - 0.3, pitch: -0.12 });
+      return;
+    }
+    // Round the car, which stands beside the menu
+    if (!stage.held) stage.a += dt * 0.25;
+    const a = c.h + Math.PI + stage.a, d = stage.far, flat = d * Math.cos(stage.up), x = c.x - Math.sin(a) * flat, z = c.z + Math.cos(a) * flat, eye = c.y + 0.65, y = Math.max(world.ground(x, z) + 0.35, eye + d * Math.sin(stage.up));
+    Object.assign(cam, { x, z, y, h: a - (wide ? 0.27 : 0), pitch: -Math.atan2(y - eye, flat) + (wide ? 0 : 0.05) });
     return;
   }
-  const behind = input.held('KeyV') || (c.gear < 0 && c.forward < -1);
-  if (cam.view !== CHASE) {
-    cam.look += ((behind ? Math.PI : 0) - cam.look) * Math.min(1, 10 * dt);
-    if (cam.look < 0.01) cam.look = 0;
-    const s = cam.view === COCKPIT ? seat(spec) : { x: 0, y: spec.belt + 0.28, z: spec.cabin[0] - 0.1 }, ex = s.x * (1 + Math.cos(cam.look)) / 2, f = -s.z;
+  const inside = cabin(), behind = !inMenu() && (input.held('KeyV') || (c.gear < 0 && c.forward < -1));
+  if (!inMenu()) {
+    // The view the mouse has turned to; it comes back by itself, or at once when it is locked
+    free.idle += dt;
+    if (cam.view === CHASE) { free.x = wrap(free.x); free.y = clamp(free.y, -0.2, 1.15); } else { free.x = clamp(free.x, -2.6, 2.6); free.y = clamp(free.y, -0.6, 0.8); }
+    if (!settings.look || settings.look === 2 && free.idle > 2 && Math.abs(c.forward) > 3) { const k = Math.exp(-dt * (settings.look ? 2.6 : 8)); free.x *= k; free.y *= k; if (Math.abs(free.x) + Math.abs(free.y) < 0.004) free.x = free.y = 0; }
+  }
+  if (inside || cam.view !== CHASE && !inMenu()) {
+    cam.turn += ((behind ? Math.PI : 0) - cam.turn) * Math.min(1, 10 * dt);
+    if (cam.turn < 0.01) cam.turn = 0;
+    const by = inMenu() ? stage : free;
+    cam.look = cam.turn + by.x; cam.tilt = HEAD - by.y;
+    const s = inside ? seat(spec) : { x: 0, y: spec.belt + 0.28, z: spec.cabin[0] - 0.1 }, ex = s.x * (1 + Math.cos(cam.turn)) / 2, f = -s.z;
     cam.eye = [ex, s.y, s.z];
     const sp = Math.sin(c.pitch), cp = Math.cos(c.pitch), fx = Math.sin(c.h), fz = -Math.cos(c.h), along = f * cp - s.y * sp;
-    Object.assign(cam, { h: c.h + cam.look, pitch: HEAD + c.pitch * Math.cos(cam.look), x: c.x + Math.cos(c.h) * ex + fx * along, z: c.z + Math.sin(c.h) * ex + fz * along, y: c.y + s.y * cp + f * sp });
+    Object.assign(cam, { h: c.h + cam.look, pitch: cam.tilt + c.pitch * Math.cos(cam.look), x: c.x + Math.cos(c.h) * ex + fx * along, z: c.z + Math.sin(c.h) * ex + fz * along, y: c.y + s.y * cp + f * sp });
     return;
   }
   // The chase camera trails a little, which is what makes a car look heavy
   cam.follow = wrap(cam.follow + wrap(c.h - cam.follow) * Math.min(1, 6.5 * dt));
   cam.swing += ((behind ? Math.PI : 0) - cam.swing) * Math.min(1, 7 * dt);
-  cam.h = cam.follow + cam.swing;
-  const want = 4.4 + spec.half + clamp(c.ax * 0.14, -0.5, 0.5) + Math.abs(c.forward) * 0.03;
+  cam.h = cam.follow + cam.swing + free.x;
+  let want = (4.4 + spec.half) * free.zoom + clamp(c.ax * 0.14, -0.5, 0.5) + Math.abs(c.forward) * 0.03;
+  // Not through a house
+  for (let d = 2.5; d < want; d += 0.5) if (world.blocked(c.x - Math.sin(cam.h) * d * Math.cos(free.y), c.z + Math.cos(cam.h) * d * Math.cos(free.y))) { want = Math.max(2.4, d - 0.5); if (cam.dist > want) cam.dist = want; break; }
   cam.dist = cam.dist == null ? want : cam.dist + (want - cam.dist) * Math.min(1, 3 * dt);
-  const x = c.x - Math.sin(cam.h) * cam.dist, z = c.z + Math.cos(cam.h) * cam.dist, tilt = c.pitch * Math.cos(cam.swing);
-  const y = Math.max(c.y + 2.35 - Math.sin(tilt) * cam.dist * 0.8, world.ground(x, z) + 1.1);
+  const flat = cam.dist * Math.cos(free.y), x = c.x - Math.sin(cam.h) * flat, z = c.z + Math.cos(cam.h) * flat, tilt = c.pitch * Math.cos(cam.swing + free.x);
+  const y = Math.max(c.y + 2.35 * Math.sqrt(free.zoom) + Math.sin(free.y) * cam.dist - Math.sin(tilt) * cam.dist * 0.8, world.ground(x, z) + (free.y < 0 ? 0.5 : 1.1));
   cam.x = x; cam.z = z; cam.y += (y - cam.y) * Math.min(1, 12 * dt);
   if (Math.abs(cam.y - y) > 6) cam.y = y;
-  cam.pitch = -0.13 + tilt * 0.8;
+  cam.pitch = -0.13 + tilt * 0.8 - free.y;
 }
 
 // ---------- Drawing ----------
@@ -335,19 +410,43 @@ function stream(budget) {
 const meshFor = (kind, make) => { const k = `${kind}/${save.car}/${save.paint}`; if (!meshes.has(k)) meshes.set(k, r.mesh(make(car.spec, PAINT[save.paint]))); return meshes.get(k); };
 
 // The other vehicles with their shadows and brake lights, and the lamps of the traffic lights
-const patch = (o, u, y, v) => { const c = Math.cos(o.h), s = Math.sin(o.h), t = Math.tan(o.pitch || 0); return [o.x + c * u - s * v, o.y + y - v * t, o.z + s * u + c * v]; };
+const placed = o => { const c = Math.cos(o.h), s = Math.sin(o.h), t = Math.tan(o.pitch || 0); return (u, y, v) => [o.x + c * u - s * v, o.y + y - v * t, o.z + s * u + c * v]; };
+const patch = (o, u, y, v) => placed(o)(u, y, v);
 // Lamps on a body: at(u, y, v) finds a point on it
-function lampsOf(b, at, half, wide, y, { brake, tail, left, right, reverse, head }) {
-  const spot = (x, y, v, w, h, c) => quad(b, [at(x - w, y - h, v), at(x + w, y - h, v), at(x + w, y + h, v), at(x - w, y + h, v)], T.GLOW, c), V = half + 0.03, E = wide * (wide > 0.95 ? 0.9 : 0.82);
-  for (const e of [-1, 1]) {
-    if (brake || tail) spot(e * (E - 0.18), y + 0.13, V, 0.13, 0.05, brake ? [1, 0.12, 0.07] : [0.62, 0.05, 0.04]);
-    if (reverse) spot(e * (E - 0.27), y + 0.045, V + 0.005, 0.05, 0.032, [1, 1, 0.95]);
-    if (e < 0 ? left : right) { spot(e * (E - 0.12), y + 0.045, V + 0.01, 0.09, 0.034, [1, 0.58, 0.08]); spot(e * (E - 0.07), 0.62, -V - 0.05, 0.07, 0.035, [1, 0.58, 0.08]); }
-    if (head) spot(e * (E - 0.17), 0.7, -V, 0.1, 0.05, head > 1 ? [1, 1, 1] : [1, 0.95, 0.8]);
-  }
+function lampsOf(b, at, spec, { brake, tail, left, right, reverse, head }) {
+  const kit = lampKit(spec), light = (points, c) => { for (const p of points) b.push(...at(...p), 0, 0, T.GLOW, ...c, 1); };
+  if (tail && !brake) light(kit.tail, [0.72, 0.05, 0.04]);
+  if (brake) light(kit.brake, [1, 0.12, 0.07]);
+  if (reverse) light(kit.reverse, [1, 1, 0.95]);
+  if (left) light(kit.left, [1, 0.58, 0.08]);
+  if (right) light(kit.right, [1, 0.58, 0.08]);
+  if (head) light(kit.head, head > 1 ? [1, 1, 1] : [1, 0.95, 0.8]);
+}
+// Meshes of the traffic: at most one new one per picture unless it is close by, and only as many as are of use are kept
+const bodies = new Map();
+let built = 0;
+function bodyOf(o, d) {
+  const k = o.model + '/' + o.paint;
+  let m = bodies.get(k);
+  if (m) bodies.delete(k);
+  else { if (built === clock && d > 70) return null; built = clock; m = r.mesh(vehicle(o.model, o.paint)); }
+  bodies.set(k, m);
+  if (bodies.size > 72) { const [old, q] = bodies.entries().next().value; r.free(q); bodies.delete(old); }
+  return m;
 }
 // Street lamps and lit forecourts near the camera, found again whenever it enters another chunk
-let lampKey = '', lampList = [];
+let lampKey = '', lampList = [], parkKey = '', parked = [];
+// Cars at the kerb within reach, with the slope they stand on
+function gatherParked(eye) {
+  const ci = Math.floor(eye.x / CHUNK), cj = Math.floor(eye.z / CHUNK);
+  if (parkKey === ci + ',' + cj) return;
+  parkKey = ci + ',' + cj; parked = [];
+  for (let i = ci - 2; i <= ci + 2; i++) for (let j = cj - 2; j <= cj + 2; j++) for (const o of world.objects(i, j)) if (o.kind === 'car') {
+    const s = Math.sin(o.h), c = Math.cos(o.h);
+    o.pitch ??= Math.atan2(world.ground(o.x + s, o.z - c) - world.ground(o.x - s, o.z + c), 2);
+    parked.push(o);
+  }
+}
 function shine(eye) {
   const ci = Math.floor(eye.x / CHUNK), cj = Math.floor(eye.z / CHUNK), cones = [], bulbs = [], power = clamp(sky.night * 1.15, 0, 1);
   if (beams()) cones.push([car.x + Math.sin(car.h) * car.spec.half, car.y + 0.6, car.z - Math.cos(car.h) * car.spec.half, (beams() > 1 ? 1.7 : 1) * Math.max(0.12, power), Math.sin(car.h), -Math.cos(car.h)]);
@@ -381,6 +480,7 @@ function falling(b, eye) {
 }
 function others(eye, look, seen) {
   const fxs = [], dark = dusk(), side = [Math.cos(eye.h), Math.sin(eye.h)];
+  gatherParked(eye);
   if (sky.night > 0.3) for (const [x, y, z, own] of lampList) if (own) quad(fxs, [[x - side[0] * 0.2, y - 0.07, z - side[1] * 0.2], [x + side[0] * 0.2, y - 0.07, z + side[1] * 0.2], [x + side[0] * 0.2, y + 0.07, z + side[1] * 0.2], [x - side[0] * 0.2, y + 0.07, z - side[1] * 0.2]], T.GLOW, [1, 0.86, 0.58]);
   life.show(clock, eye, Math.min(look.far, sky.far), seen, (name, make, x, y, z, h, pitch, roll) => { if (!meshes.has(name)) meshes.set(name, r.mesh(make())); r.draw(meshes.get(name), pose(x, y, z, h, pitch, roll)); });
   // Steam over the hot springs
@@ -391,20 +491,27 @@ function others(eye, look, seen) {
       quad(fxs, [[x - side[0] * w, y - w * 0.6, z - side[1] * w], [x + side[0] * w, y - w * 0.6, z + side[1] * w], [x + side[0] * w, y + w * 0.6, z + side[1] * w], [x - side[0] * w, y + w * 0.6, z - side[1] * w]], T.WHITE, sky.light.map(v => Math.min(1, v * 0.9 + 0.06)), 1, 1, 0.3 * Math.min(1, u * 6) * (1 - u));
     }
   }
+  for (const o of parked) {
+    const d = Math.hypot(o.x - eye.x, o.z - eye.z), X = 0.86, L = 2.1;
+    if (d > Math.min(230, sky.far) || !seen(o, 5)) continue;
+    const mesh = bodyOf(o, d);
+    if (!mesh) continue;
+    r.draw(mesh, pose(o.x, o.y, o.z, o.h, o.pitch));
+    quad(fxs, [patch(o, -X, 0.04, L), patch(o, X, 0.04, L), patch(o, X, 0.04, -L), patch(o, -X, 0.04, -L)], T.WHITE, [0.03, 0.03, 0.04], 1, 1, 0.6);
+  }
   for (const o of traffic.all()) {
     const d = Math.hypot(o.x - eye.x, o.z - eye.z);
     if (d > Math.min(look.near * 1.25, sky.far) || !seen(o, 9)) continue;
-    const k = 'v' + o.model + o.paint;
-    if (!meshes.has(k)) meshes.set(k, r.mesh(vehicle(o.model, o.paint)));
-    r.draw(meshes.get(k), pose(o.x, o.y, o.z, o.h, o.pitch));
+    const mesh = bodyOf(o, d);
+    if (!mesh) continue;
+    r.draw(mesh, pose(o.x, o.y, o.z, o.h, o.pitch));
     const wink = (clock * 1.4 + o.paint * 0.17) % 1 < 0.5;
-    if (!o.f.build) lampsOf(fxs, (u, y, v) => patch(o, u, y, v), o.half, o.wide, o.f.heavy ? 0.8 : 0.72, { brake: o.a < -0.7 || o.v < 0.1, tail: dark, left: o.left && wink, right: o.right && wink, head: dark ? 1 : 0 });
+    if (!o.f.build) lampsOf(fxs, placed(o), o.f.spec, { brake: o.a < -0.7 || o.v < 0.1, tail: dark, left: o.left && wink, right: o.right && wink, head: dark ? 1 : 0 });
     else if (o.a < -0.7 || o.v < 0.1 || dark) for (const e of [-1, 1]) { const x = e * (o.wide - 0.24), v = o.half + 0.1; quad(fxs, [patch(o, x - 0.13, 0.8, v), patch(o, x + 0.13, 0.8, v), patch(o, x + 0.13, 0.92, v), patch(o, x - 0.13, 0.92, v)], T.GLOW, o.a < -0.7 || o.v < 0.1 ? [1, 0.12, 0.07] : [0.62, 0.05, 0.04]); }
     if (d > 220) continue;
     const X = o.wide + 0.04, L = o.half + 0.05;
     quad(fxs, [patch(o, -X, 0.045, L), patch(o, X, 0.045, L), patch(o, X, 0.045, -L), patch(o, -X, 0.045, -L)], T.WHITE, [0.03, 0.03, 0.04], 1, 1, 0.6);
-    const blink = o.shock && clock % 0.7 < 0.35;
-    if (o.a < -0.7 || o.v < 0.1 || blink) for (const e of [-1, 1]) { const x = e * (o.wide - 0.24), y = o.f.heavy ? 0.8 : 0.72, v = L + 0.1; quad(fxs, [patch(o, x - 0.13, y, v), patch(o, x + 0.13, y, v), patch(o, x + 0.13, y + 0.12, v), patch(o, x - 0.13, y + 0.12, v)], T.GLOW, blink ? [1, 0.6, 0.1] : [1, 0.12, 0.07]); }
+
   }
   for (const j of JUNCTIONS) {
     const m = road[Math.round(j.s / STEP)];
@@ -436,22 +543,23 @@ function scene(eye, fov, rect = null) {
   r.bare();
   others(eye, look, seen);
 
-  const c = car, { spec } = c, inside = cam.view !== CHASE && !inMenu(), air = [];
+  const c = car, { spec } = c, inside = cabin() || cam.view !== CHASE && !inMenu(), air = [];
   if (rect) return; // the mirror looks out of the back, past the car itself
   falling(air, eye);
   if (inside) { r.drawDynamic(air); return; }
   r.draw(meshFor('body', carMesh), pose(c.x, c.y, c.z, c.h, c.pitch, c.roll));
   const cos = Math.cos(c.h), sin = Math.sin(c.h);
-  [-1, 1].forEach((k, i) => {
-    const u = k * wheelX(spec), y = c.y + Math.sin(c.pitch) * spec.axle + Math.sin(c.roll) * u;
-    r.draw(wheels[spec.look.rim], pose(c.x + cos * u + sin * spec.axle, clamp(c.wheels[i], y - 0.09, y + 0.09) + 0.34, c.z + sin * u - cos * spec.axle, c.h + c.delta));
+  const R = wheelR(spec);
+  [[-1, 1], [1, 1], [-1, -1], [1, -1]].forEach(([k, e], i) => {
+    const u = k * wheelX(spec), f = e * spec.axle, y = c.y + Math.sin(c.pitch) * f + Math.sin(c.roll) * u;
+    r.draw(meshFor(k < 0 ? 'left' : 'right', q => wheel([], 0, 0, 0, q.look.rim, R, k)), pose(c.x + cos * u + sin * f, clamp(c.wheels[i], y - 0.09, y + 0.09) + R, c.z + sin * u - cos * f, c.h + (e > 0 ? c.delta : 0), -rolled));
   });
   // Shadow and brake lights
   const fxs = [], foot = (u, f) => { const x = c.x + cos * u + sin * f, z = c.z + sin * u - cos * f, i = f > 0 ? 0 : 2, y = (c.wheels[i] + c.wheels[i + 1]) / 2 + (c.wheels[i + 1] - c.wheels[i]) / 1.5 * u; return [x, y + 0.035, z]; }, X = spec.wide + 0.03, L = spec.half + 0.05;
   quad(fxs, [foot(-X, -L), foot(X, -L), foot(X, L), foot(-X, L)], T.WHITE, [0.03, 0.03, 0.04], 1, 1, 0.6);
   {
     const m = pose(c.x, c.y, c.z, c.h, c.pitch, c.roll), p = (x, y, z) => [0, 1, 2].map(i => m[i] * x + m[4 + i] * y + m[8 + i] * z + m[12 + i]), [left, right] = blinks();
-    lampsOf(fxs, p, spec.half, spec.wide, 0.7, { brake: c.brake > 0.05, tail: beams() > 0, left, right, reverse: c.gear < 0 && running, head: beams() });
+    lampsOf(fxs, p, spec, { brake: c.brake > 0.05, tail: beams() > 0, left, right, reverse: c.gear < 0 && running, head: beams() });
   }
   fxs.push(...air);
   r.drawDynamic(fxs);
@@ -460,8 +568,9 @@ function scene(eye, fov, rect = null) {
 let navAt = -1, navBox = null;
 // The dashboard goes on top of the road, then the road behind goes into the mirror
 function interior(fov) {
-  const { spec } = car, s = seat(spec), w = view.width, h = view.height, vp = mul(perspective(fov, w / h, 0.05, 20), camera(...cam.eye, cam.look, HEAD));
-  r.layer(vp, cam.eye, sky.light.map((v, i) => v * 0.9 + sky.night * [0.13, 0.12, 0.11][i]));
+  const { spec } = car, s = seat(spec), w = view.width, h = view.height, vp = mul(perspective(fov, w / h, 0.05, 20), camera(...cam.eye, cam.look, cam.tilt));
+  const [sx, sy, sz] = sky.sun, ch = Math.cos(car.h), sh = Math.sin(car.h);
+  r.layer(vp, cam.eye, sky.light.map((v, i) => v * 0.9 + sky.night * [0.13, 0.12, 0.11][i]), [sx * ch + sz * sh, sy, sz * ch - sx * sh]);
   r.draw(meshFor('inside', cockpitMesh), IDENTITY);
   r.draw(meshFor('wheel', steeringMesh), pose(...s.wheel, 0, -0.35, -rim));
   const buf = [];
@@ -476,11 +585,11 @@ function interior(fov) {
   if (fresh) navAt = clock;
   quad(sheet, [[m.x0, m.y0, m.z], [m.x1, m.y0, m.z], [m.x1, m.y1, m.z], [m.x0, m.y1, m.z]], T.WHITE, [1, 1, 1]);
   r.picture(sheet, fresh ? hud.dash(car, traffic.all(), { clock: showHour(hour), temp: weather.temperature(hour, car.y), radio: spec.inside.screen ? STATIONS[save.station].name : null }) : null, NAV.w, NAV.h);
-  const spot = (u, v, z) => { const q = [0, 1, 3].map(i => vp[i] * u + vp[4 + i] * v + vp[8 + i] * z + vp[12 + i]); return [(q[0] / q[2] + 1) / 2 * overlay.width, (1 - q[1] / q[2]) / 2 * overlay.height]; };
+  const spot = (u, v, z) => { const q = [0, 1, 3].map(i => vp[i] * u + vp[4 + i] * v + vp[8 + i] * z + vp[12 + i]); return [(q[0] / q[2] + 1) / 2 * hud.w, (1 - q[1] / q[2]) / 2 * hud.h]; };
   const [a0, b0] = spot(m.x0, m.y1, m.z), [a1, b1] = spot(m.x1, m.y0, m.z);
   // On a narrow upright display the screen can lie outside the picture; then the radar stays
-  navBox = cam.look ? { x0: 0, x1: 0, y0: 0, y1: 0 } : a0 > -4 && a1 < overlay.width + 4 && b0 > 0 && b1 < overlay.height ? { x0: a0, x1: a1, y0: b0, y1: b1 } : null;
-  if (cam.look) return;
+  navBox = Math.abs(cam.look) > 0.5 || Math.abs(cam.tilt - HEAD) > 0.3 ? { x0: 0, x1: 0, y0: 0, y1: 0 } : a0 > -4 && a1 < hud.w + 4 && b0 > 0 && b1 < hud.h ? { x0: a0, x1: a1, y0: b0, y1: b1 } : null;
+  if (Math.abs(cam.look) > 0.22 || Math.abs(cam.tilt - HEAD) > 0.3) return; // the picture in the glass only fits when seen from about straight on
   const { x, y, z, w: mw, h: mh } = s.mirror;
   const on = (u, v) => { const q = [0, 1, 3].map(i => vp[i] * u + vp[4 + i] * v + vp[8 + i] * z + vp[12 + i]); return [Math.round((q[0] / q[2] + 1) / 2 * w), Math.round((q[1] / q[2] + 1) / 2 * h)]; };
   const [x0, y0] = on(x - mw, y - mh), [x1, y1] = on(x + mw, y + mh);
@@ -495,8 +604,9 @@ function resize() {
   [view.width, view.height] = fitTo(rows, rows * 2.4);
   view.style.imageRendering = look.clean ? 'auto' : 'pixelated';
   r.setClean(!!look.clean);
-  // Text always lives on the classic grid, whatever the 3D resolution
-  [overlay.width, overlay.height] = fitTo(240, 576);
+  // Text and gauges are always sharp, whatever the 3D resolution
+  const d = Math.min(devicePixelRatio || 1, 1440 / Math.min(W, H));
+  hud.resize(Math.round(W * d), Math.round(H * d));
 }
 
 function advance(dt, controls) {
@@ -505,9 +615,9 @@ function advance(dt, controls) {
   weather.step(dt);
   traffic.care = 1 - 0.12 * weather.rain - 0.25 * weather.mist - 0.1 * weather.coverAt(car.y);
   if (!running) { if (controls.throttle > 0 && quiet()) say(input.touch ? 'KONTAK KAPALI' : 'KONTAK KAPALI: I'); controls = { ...controls, throttle: car.forward > 0.5 ? Math.min(0, controls.throttle) : 0 }; }
-  traffic.step(dt, seen());
+  traffic.step(dt, seen()); traffic.streets(dt, car);
   for (let k = 0; k < n; k++) {
-    step(car, dt / n, controls, land);
+    step(car, dt / n, controls, land); rolled = (rolled + car.forward * dt / n / wheelR(car.spec)) % (2 * Math.PI);
     const hit = Math.max(world.collide(car), traffic.collide(car), life.collide(car));
     if (hit > 1.5) audio.thud(hit);
   }
@@ -530,6 +640,9 @@ function arrive(dt) {
   const t = world.townAt(at.s);
   if (t && t.name !== place0) { place0 = t.name; arrival = { kind: BELDE.includes(t.name) ? 'BELDE' : KINDS[t.size], name: t.name, t: 4 }; }
   if (!t) place0 = null;
+  // Behind the main road the plate names the neighbourhood instead
+  const q = t && Math.abs(at.lat) > world.halfWidth(at.s) + 4 && !arrival ? world.quarterOf(at) : null;
+  if (q && q !== quarter0) { quarter0 = q; arrival = { kind: t.name, name: q.name + ' MAH.', t: 4 }; }
   if (arrival && (arrival.t -= dt) <= 0) arrival = null;
 }
 // How strongly another car sweeps past, for the sound of it
@@ -557,29 +670,29 @@ function render(dt, budget) {
     moveCamera(dt);
     life.step(state === 'pause' ? 0 : dt, clock, car);
     stream(budget);
-    const fov = (view.height > view.width ? FOV * 1.25 : FOV) * (cam.view === COCKPIT && !inMenu() ? 1.1 : 1);
+    const fov = (view.height > view.width ? FOV * 1.25 : FOV) * (cabin() ? 1.1 : 1);
     scene(cam, fov);
-    if (cam.view === COCKPIT && !inMenu()) interior(fov);
+    if (cabin()) interior(fov);
   }
   hud.clear();
-  if (state === 'gate') { hud.shade(1); hud.text('BIHUNE GAMES', overlay.width / 2, overlay.height * 0.42, '#f6efdc', 2, 0.5); if (clock % 1 < 0.6) hud.text(input.touch ? 'DOKUN' : 'BİR TUŞA BAS', overlay.width / 2, overlay.height * 0.56, YELLOW, 1, 0.5); }
+  if (state === 'gate') { hud.shade(1); hud.pixels('BIHUNE GAMES', hud.w / 2, hud.h * 0.42, '#f6efdc', 2, 0.5); if (clock % 1 < 0.6) hud.text(input.touch ? 'DOKUN' : 'BİR TUŞA BAS VEYA TIKLA', hud.w / 2, hud.h * 0.56, YELLOW, 1, 0.5); }
   else if (state === 'intro') { if (intro.draw(hud, dt)) title(); }
-  else if (state === 'title') hud.title(items, selected, input.touch, VERSION);
-  else if (state === 'garage' || state === 'workshop') hud.garage(car.spec, items, selected);
-  else if (state === 'map' || state === 'pick') hud.fullMap(car, input.touch, state === 'pick' ? { name: save.from, starts: STARTS } : null);
+  else if (state === 'title') hud.title(items, selected, input.touch, VERSION, [`${car.spec.brand} ${car.spec.name}`, save.from]);
+  else if (inGarage()) hud.garage(car.spec, items, selected, input.touch, stage.inside && !onRoad);
+  else if (state === 'map' || state === 'pick') hud.fullMap(car, input.touch, state === 'pick' ? { name: save.from, starts: STARTS } : null, mapActs);
   else if (panel) hud.panel(panel, items, selected);
-  else hud.drive({ car, at, dir, cars: traffic.all(), notices, arrival, clock, inside: cam.view === COCKPIT, screen: cam.view === COCKPIT ? navBox : null, when: showHour(hour) + '  ' + weather.temperature(hour, car.y) + ' C', blink: blinks(), beams: beams(), running });
+  else hud.drive({ car, at, dir, cars: traffic.all(), notices, arrival, clock, inside: cam.view === COCKPIT, screen: cam.view === COCKPIT ? navBox : null, when: showHour(hour) + '  ' + weather.temperature(hour, car.y) + '°C', blink: blinks(), beams: beams(), running, dt, locked: settings.look && !input.touch && !document.pointerLockElement ? 'FAREYLE BAKINMAK İÇİN TIKLA' : null });
   audio.update(state === 'drive' ? car : null, inMenu() ? 'menu' : null, state === 'drive' ? rush() : 0, { station: onRoad ? STATIONS[save.station].id : null, rain: onRoad ? weather.rain * (1 - weather.snowAt(car.y)) : 0, inside: cam.view === COCKPIT, running, shore: onRoad ? life.shore : 0, gulls: sky.night < 0.4 && weather.rain < 0.3, horn: state === 'drive' && (input.held('KeyH') || input.pressed('horn')) });
 }
 
 try {
   r = new Renderer(view);
-  wheels = Object.fromEntries(Object.keys(RIMS).map(k => [k, r.mesh(wheel([], 0, 0, 0, k))]));
+
   fit();
   applySettings();
   addEventListener('resize', resize);
   requestAnimationFrame(frame);
-  if (location.hash.startsWith('#debug')) window.game = { get car() { return car; }, get at() { return at; }, get state() { return state; }, cam, near, far, roads, sides, world, press, advance, render, place, hud, traffic, life, settings, applySettings, title, start, save, weather, set hour(v) { hour = v; }, get hour() { return hour; }, get gear() { return { signal, hazard, high, running, beams: beams(), wipe }; }, get items() { return items.map(i => i.label); } };
+  if (location.hash.startsWith('#debug')) window.game = { free, stage, get car() { return car; }, get at() { return at; }, get state() { return state; }, cam, near, far, roads, sides, world, press, advance, render, place, hud, traffic, life, settings, applySettings, title, start, save, weather, set hour(v) { hour = v; }, get hour() { return hour; }, get gear() { return { signal, hazard, high, running, beams: beams(), wipe }; }, get items() { return items.map(i => i.label); } };
 } catch (e) {
   console.error(e);
   document.getElementById('error').hidden = false;

@@ -1,10 +1,11 @@
 // Turns the world into triangles: land near and far, the road, and everything beside it.
 import { T } from './textures.js';
 import { box, quad } from './models.js';
-import { boardMesh, local, signMesh, signalMesh } from './signs.js';
+import { boardMesh, local, shopSign, signMesh, signalMesh } from './signs.js';
+import { turnedNormal } from './body.js';
 import { vehicle } from './fleet.js';
 import { SIGHTS } from './mapdata.js';
-import { ENDS, FLARES, blankAt, CELL, CHUNK, DROP, N, RAIL, RAILS, RISE, SIDES, BAY, SKIRT, STEP, bayAt, chunkKey, columns, corner, halfWidth, narrow, noise, objects, openAt, point, poleAt, project, regionAt, road, runOf, townAt, water, worn } from './world.js';
+import { ENDS, FLARES, PARKS, WALK, blankAt, pavedAt, sideAt, CELL, CHUNK, DROP, N, RAIL, RAILS, RISE, SIDES, BAY, SKIRT, STEP, bayAt, chunkKey, columns, corner, halfWidth, narrow, noise, objects, openAt, point, poleAt, project, regionAt, road, runOf, townAt, urban, water, worn } from './world.js';
 
 const mix = (a, b, t) => a + (b - a) * t, blend = (a, b, t) => a.map((v, i) => mix(v, b[i], t)), clamp01 = v => Math.max(0, Math.min(1, v));
 const SUN = [-0.5, 0.74, 0.45];
@@ -14,8 +15,15 @@ const CROPS = [[0.62, 0.6, 0.3], [0.42, 0.52, 0.24], [0.74, 0.64, 0.36], [0.5, 0
 const LAVENDER = [0.52, 0.42, 0.68], ROSE = [0.78, 0.5, 0.56], POPPY = [0.84, 0.78, 0.86], LILAC = [0.7, 0.56, 0.74], WHEAT = [[0.84, 0.72, 0.38], [0.78, 0.65, 0.34], [0.4, 0.54, 0.24], [0.86, 0.76, 0.46], [0.6, 0.47, 0.32]], WATER = [0.24, 0.44, 0.56], TRAVERTINE = [0.95, 0.96, 0.95];
 const SCRUB = [0.52, 0.52, 0.32], STEPPE = [0.72, 0.64, 0.4], ROCK = [0.6, 0.56, 0.5], PINE = [0.27, 0.36, 0.21], SNOW = [0.93, 0.95, 0.98], EARTH = [0.64, 0.52, 0.38];
 
+// Between the houses: worn paving, trodden earth and a garden here and there
+const townColour = (x, z) => { const k = noise(x / 23, z / 23), m = noise(x / 9 + 40, z / 9) * 0.03, c = k > 0.3 ? [0.47, 0.52, 0.35] : k < -0.25 ? [0.6, 0.55, 0.47] : [0.62, 0.6, 0.56]; return c.map(v => v + m); };
+
 function landColour(x, y, z, steep) {
   if (water(x, z)) return WATER;
+  const street = sideAt(x, z);
+  if (street?.of.grid && PARKS.some(q => Math.hypot(q.x - x, q.z - z) < q.r)) return [0.36, 0.52, 0.24];
+  const town = street?.of.grid ? 1 : urban(x, z);
+  if (town > 0.5) return townColour(x, z);
   const white = Math.hypot(x - SIGHTS.pamukkale[0], z - SIGHTS.pamukkale[1]);
   if (white < 190 + noise(x / 40, z / 40) * 50) return TRAVERTINE;
   const up = y * RISE + noise(x / 60, z / 60) * 60;
@@ -83,9 +91,14 @@ export function roadPiece(k) {
         for (let q = 0; q < 4; q++) strip(e * (wa + BAY * q / 4), e * (wa + BAY * (q + 1) / 4), e * (wb + BAY * q / 4), e * (wb + BAY * (q + 1) / 4), T.ASPHALT, [1.12, 1.1, 1.06]);
         strip(e * (wa + BAY), e * (wa + BAY + 2), e * (wb + BAY), e * (wb + BAY + 2), T.SOIL, [0.66, 0.57, 0.42], 0, -0.4);
         if (!bayAt(s - STEP, e) || !bayAt(s + STEP, e)) { const j = bayAt(s - STEP, e) ? i + 1 : i, w = halfWidth(j * STEP); quad(b, [at(j, e * w, -0.45), at(j, e * (w + BAY), -0.45), at(j, e * (w + BAY)), at(j, e * w)], T.STONE, KERB); }
+      } else if (pavedAt(s + 1, e)) {
+        const L = KERB_HIGH, paves = (a, c, y0, y1, t, tint) => strip(e * (wa + a), e * (wa + c), e * (wb + a), e * (wb + c), t, tint, y0, y1);
+        paves(0, 0, 0, L, T.STONE, KERB.map(v => v * 0.82)); paves(0, 0.22, L, L, T.STONE, KERB); paves(SKIRT, SKIRT + 0.3, L, -0.6, T.SOIL, [0.5, 0.48, 0.44]);
+        walk(b, at(i, e * (wa + 0.22), L), at(i, e * (wa + SKIRT), L), at(i + 1, e * (wb + SKIRT), L), at(i + 1, e * (wb + 0.22), L), i * STEP);
       } else strip(e * wa, e * (wa + SKIRT), e * wb, e * (wb + SKIRT), T.SOIL, townAt(s) ? [0.66, 0.64, 0.6] : [0.66, 0.57, 0.42], 0, -DROP);
     }
   }
+  for (let i = first; i < last; i += 1) if (i % 7 === 0 && road[i] && !townAt(i * STEP)) for (const e of [-1, 1]) if (!blankAt(i, e) && !blankAt(i - 1, e) && !bayAt(i * STEP, e) && !RAILS.some(([f, t, k]) => k === e && i >= f - 1 && i <= t + 1)) edgePost(b, at(i, e * (halfWidth(i * STEP) + 0.7), -0.1), road[i].dx, road[i].dz);
   // The planted strip ends in a round nose on both sides of an opening
   for (let i = Math.max(first, 1); i < last; i++) for (const e of [-1, 1]) {
     const s = i * STEP, j = e > 0 ? i : i + 1, W = columns(j * STEP)[0];
@@ -97,7 +110,8 @@ export function roadPiece(k) {
     }
   }
   // Rounded corners with their edge line, and the bank below them
-  for (const { s, grid } of FLARES) if (s >= first * STEP && s < last * STEP) {
+  for (const { s, grid, street } of FLARES) if (s >= first * STEP && s < last * STEP) {
+    if (street) { bend(b, grid, WALK, SKIRT); continue; }
     const v = (p, y = 0) => [p.x, p.y + y, p.z], tone = [0.96, 0.96, 0.96], curve = grid.map(q => q.at(-1)), town = townAt(s) ? [0.66, 0.64, 0.6] : [0.66, 0.57, 0.42];
     const both = (p, t, c, w = 1, h = 1) => quad(b, p, t, c, w, h);
     for (let i = 1; i < grid.length; i++) {
@@ -124,9 +138,79 @@ export function roadPiece(k) {
   return b;
 }
 
+// Arrows painted in the lanes of one direction, the tips at s; ways: the turns there are
+function laneArrows(b, s, dir, ways) {
+  const thin = narrow(s) > 0.5, lanes = thin ? [[1.78, ways]] : [[4.35, ways.filter(w => w === 'left')], [7.9, ways.filter(w => w === 'right')]], y = 0.028;
+  for (const [mid, turns] of lanes) {
+    const at = (u, v) => { const p = point(s - dir * v, dir * (mid + u)); return [p.x, p.y + y, p.z]; }, bar = (u0, v0, u1, v1, w) => { const l = Math.hypot(u1 - u0, v1 - v0), a = -(v1 - v0) / l * w / 2, c = (u1 - u0) / l * w / 2; quad(b, [at(u0 - a, v0 - c), at(u1 - a, v1 - c), at(u1 + a, v1 + c), at(u0 + a, v0 + c)], T.PAINT, WHITE); };
+    bar(0, 1.4, 0, 4.2, 0.17); quad(b, [at(-0.36, 1.5), at(0.36, 1.5), at(0, 0), at(0, 0)], T.PAINT, WHITE);
+    for (const w of turns) { const d = w === 'left' ? -1 : 1; bar(0, 3.1, d * 0.62, 2.3, 0.15); quad(b, [at(d * 0.5, 2.75), at(d * 0.72, 1.55), at(d * 1.2, 2.2), at(d * 1.2, 2.2)], T.PAINT, WHITE); }
+  }
+}
+// White posts with a red eye along the open road
+function edgePost(b, p, dx, dz) {
+  const at = (u, y, v) => [p[0] + dz * -u + dx * v, p[1] + y, p[2] + dx * u + dz * v];
+  for (const e of [-1, 1]) { const f = (y0, y1, c, t, l) => quad(b, e > 0 ? [at(0.06, y0, l), at(-0.06, y0, l), at(-0.06, y1, l), at(0.06, y1, l)] : [at(-0.06, y0, -l), at(0.06, y0, -l), at(0.06, y1, -l), at(-0.06, y1, -l)], t, c); f(-0.5, 0.95, [0.94, 0.94, 0.92], T.REFLEX, 0.04); f(0.62, 0.86, [0.1, 0.1, 0.11], T.WHITE, 0.055); f(0.68, 0.8, [0.95, 0.25, 0.14], T.REFLEX, 0.07); }
+}
+const KERB_HIGH = 0.13;
+// Paving stones between four corners, s metres along: in from the kerb first
+function walk(b, p, q, r, t, s) {
+  const w = Math.hypot(q[0] - p[0], q[2] - p[2]) / 2, l = Math.hypot(t[0] - p[0], t[2] - p[2]) / 2, v = s / 2 % 1, uv = [[0, v], [w, v], [w, v + l], [0, v + l]], e = [p, q, r, t];
+  for (const n of [0, 1, 2, 0, 2, 3]) b.push(...e[n], ...uv[n], T.PAVE, 1, 1, 1, 1);
+}
+// Rounded corner of two streets: tarmac, kerb, and the pavement round it, w0 wide at its first end and w1 at the other
+function bend(b, grid, w0, w1) {
+  const v = p => [p.x, p.y, p.z], curve = grid.map(q => q.at(-1)), n = curve.length;
+  for (let i = 1; i < n; i++) for (let j = 1; j < grid[i].length; j++) quad(b, [v(grid[i - 1][j - 1]), v(grid[i][j - 1]), v(grid[i][j]), v(grid[i - 1][j])], T.ASPHALT, [0.96, 0.96, 0.96], 0.4, 0.4);
+  const o = grid[0][0], norm = curve.map((c, i) => { const p = curve[Math.max(0, i - 1)], q = curve[Math.min(n - 1, i + 1)], l = Math.hypot(q.x - p.x, q.z - p.z) || 1, x = -(q.z - p.z) / l, z = (q.x - p.x) / l, k = x * (c.x - o.x) + z * (c.z - o.z) < 0 ? -1 : 1; return [x * k, z * k]; });
+  for (const [e, m] of [[0, 1], [n - 1, n - 2]]) { const x = 2 * norm[e][0] - norm[m][0], z = 2 * norm[e][1] - norm[m][1], l = Math.hypot(x, z) || 1; norm[e] = [x / l, z / l]; }
+  const at = (i, d, y) => [curve[i].x + norm[i][0] * d, curve[i].y + y, curve[i].z + norm[i][1] * d], L = KERB_HIGH;
+  for (let i = 1; i < n; i++) {
+    const a = mix(w0, w1, (i - 1) / (n - 1)), c = mix(w0, w1, i / (n - 1));
+    quad(b, [at(i - 1, 0, 0), at(i, 0, 0), at(i, 0, L), at(i - 1, 0, L)], T.STONE, KERB.map(q => q * 0.82)); quad(b, [at(i - 1, 0, L), at(i, 0, L), at(i, 0.22, L), at(i - 1, 0.22, L)], T.STONE, KERB);
+    walk(b, at(i - 1, 0.22, L), at(i - 1, a, L), at(i, c, L), at(i, 0.22, L), i); quad(b, [at(i - 1, a, L), at(i, c, L), at(i, c + 0.3, -0.6), at(i - 1, a + 0.3, -0.6)], T.SOIL, [0.5, 0.48, 0.44]);
+  }
+}
+// Streets of a town: tarmac with pavements, open where another street joins
+function townStreet(o) {
+  const b = [], { pts, half, knots, side } = o, long = pts.at(-1).m, L = KERB_HIGH, avenue = half > 3.5, column = !!o.corners;
+  const at = (m, lat, y) => { let i = 1; while (i < pts.length - 1 && pts[i].m < m) i++; const p = pts[i - 1], q = pts[i], t = (m - p.m) / (q.m - p.m), c = Math.max(0, Math.min(1, t)), dx = mix(p.dx, q.dx, c), dz = mix(p.dz, q.dz, c); return [mix(p.x, q.x, t) - dz * lat, mix(p.y, q.y, c) + y, mix(p.z, q.z, t) + dx * lat]; };
+  const ribbon = (m0, m1, u, v, y0, y1, t, c, uw = 1, uh = 1) => quad(b, [at(m0, u, y0), at(m0, v, y1), at(m1, v, y1), at(m1, u, y0)], t, c, uw, uh);
+  for (let i = 1; i < pts.length; i++) {
+    const y = column ? 0.012 : 0, w = half / 2;
+    for (const [u, v] of [[-half, 0], [0, half]]) ribbon(pts[i - 1].m, pts[i].m, u, v, y, y, T.ASPHALT, avenue ? [0.96, 0.96, 0.96] : [1.04, 1.02, 0.98], w, 2);
+  }
+  const near = (m, r) => knots.some(k => Math.abs(k.m - m) < k.half + r), from = column ? (o.light ? 8.4 : 5.3) : 0;
+  if (avenue) for (let m = from + (o.light ? 6 : 2); m < long - 3; m += 5) if (!near(m + 1, 3)) ribbon(m, m + 2.4, -0.06, 0.06, 0.02, 0.02, T.PAINT, WHITE);
+  // A crossing for pedestrians at the main road, the line to stop at, and smaller crossings at the avenues
+  const zebra = (m, w = 2.4) => { for (let u = -half + 0.35; u < half - 0.4; u += 0.95) ribbon(m, m + w, u, u + 0.5, 0.022, 0.022, T.PAINT, WHITE); };
+  if (column) { zebra(5.6); ribbon(8.7, 9.05, side > 0 ? 0.15 : 0.15, half - 0.25, 0.022, 0.022, T.PAINT, WHITE); }
+  else for (const k of knots) if (k.col.light && !k.ends) for (const e of [-1, 1]) zebra(k.m + e * (k.half + 1.5) - (e < 0 ? 2.4 : 0));
+  for (const e of [-1, 1]) {
+    const joins = k => k.sides[(column ? -1 : 1) * e * side > 0 ? 1 : 0];
+    let m = column ? from : knots[0] ? -knots[0].half : 0;
+    const spans = [];
+    for (const k of knots) if (joins(k)) { if (k.m - k.half - 4 > m) spans.push([m, k.m - k.half - 4]); m = k.m + k.half + 4; }
+    const end = column ? long : long + (knots.at(-1)?.half || 0);
+    if (end > m) spans.push([m, end]);
+    for (const [a, c] of spans) {
+      const n = Math.max(1, Math.round((c - a) / 4));
+      for (let i = 0; i < n; i++) {
+        const p = mix(a, c, i / n), q = mix(a, c, (i + 1) / n), h = e * half, w = e * (half + WALK), k = e * (half + 0.22);
+        ribbon(p, q, h, h, 0, L, T.STONE, KERB.map(v => v * 0.82)); ribbon(p, q, h, k, L, L, T.STONE, KERB); ribbon(p, q, w, w + e * 0.3, L, -0.6, T.SOIL, [0.5, 0.48, 0.44]);
+        walk(b, at(p, k, L), at(p, w, L), at(q, w, L), at(q, k, L), p);
+      }
+    }
+  }
+  // Where it simply ends
+  if (column && !knots.some(k => k.ends)) { quad(b, [at(long, -half - WALK, L), at(long, half + WALK, L), at(long + 1.2, half + WALK, L), at(long + 1.2, -half - WALK, L)], T.PAVE, WHITE, 3, 1); quad(b, [at(long, -half, 0), at(long, half, 0), at(long, half, L), at(long, -half, L)], T.STONE, KERB); }
+  for (const c of o.corners || []) bend(b, c.grid, WALK, WALK);
+  return b;
+}
 // One lane of old tarmac without any paint
-export function sideRoad({ pts, half, street }) {
-  const b = [];
+export function sideRoad(o) {
+  if (o.grid) return townStreet(o);
+  const { pts, half, street } = o, b = [];
   for (let i = 1; i < pts.length; i++) {
     const p = pts[i - 1], q = pts[i], at = (o, lat, y) => [o.x - o.dz * lat, o.y + y, o.z + o.dx * lat];
     const strip = (u, v, y0, y1, t, c) => { const e = [at(p, u, y0), at(p, v, y1), at(q, v, y1), at(q, u, y0)], uv = [[u / 4, i / 2], [v / 4, i / 2], [v / 4, i / 2 + 0.5], [u / 4, i / 2 + 0.5]]; for (const n of [0, 1, 2, 0, 2, 3]) b.push(...e[n], ...uv[n], t, ...c, 1); };
@@ -164,8 +248,54 @@ const SINK = 2.5;  // foundations reach down where the ground falls away
 
 function orchard(b, o, fruit) { const k = o.size; turned(b, o, [[0.17 * k, -1], [0.14 * k, 1.3 * k]], 4, T.BARK, [0.48, 0.38, 0.3]); turned(b, o, [[0.7 * k, 1 * k], [1.7 * k, 1.9 * k], [1.5 * k, 2.9 * k], [0, 3.7 * k]], 6, T.LEAF, [0.34, 0.52, 0.22]); for (let i = 0; i < 5; i++) { const a = i * 1.26 + o.h; block(b, o, 0.22, 0.22, (1.7 + i % 3 * 0.4) * k, (1.7 + i % 3 * 0.4) * k + 0.22, T.WHITE, fruit, 4, 4, Math.cos(a) * 1.62 * k, Math.sin(a) * 1.62 * k); } }
 
+const SIGNS = [[0.78, 0.12, 0.1], [0.08, 0.3, 0.6], [0.1, 0.42, 0.26], [0.12, 0.12, 0.14], [0.9, 0.62, 0.1], [0.45, 0.2, 0.42], [0.92, 0.92, 0.9]];
+// A town house in a row: shops below, balconies above, blank side walls
+function townHouse(b, o, far) {
+  const at = local(o), W = o.w / 2, D = o.d / 2, foot = o.shop ? 3.8 : 0.9, top = foot + 3.1 * (o.floors - (o.shop ? 1 : 0)), r = k => Math.abs(Math.sin(o.seed * 12.9 + k * 78.2) * 43758.5) % 1, dim = o.paint.map(v => v * 0.86);
+  const wall = (x0, x1, y0, y1, v, tile, c, w, h) => face(b, v > 0 ? [at(x0, y0, v), at(x1, y0, v), at(x1, y1, v), at(x0, y1, v)] : [at(x1, y0, v), at(x0, y0, v), at(x0, y1, v), at(x1, y1, v)], tile, c, w, h);
+  const n = Math.max(1, Math.round(o.w / 8)), tile = o.office ? T.OFFICE : T.FLATS;
+  wall(-W, W, foot, top, D, tile, o.paint, n, (top - foot) / 6.2); wall(-W, W, 0, top, -D, T.FLATS, o.paint, n, top / 6.2);
+  for (const e of [-1, 1]) face(b, e > 0 ? [at(W, -SINK, D), at(W, -SINK, -D), at(W, top, -D), at(W, top, D)] : [at(-W, -SINK, -D), at(-W, -SINK, D), at(-W, top, D), at(-W, top, -D)], T.BRICKS, dim, 2, top / 6);
+  wall(-W, W, -SINK, 0, -D, T.WHITE, [0.55, 0.54, 0.52], 1, 1); wall(-W, W, -SINK, 0.3, D, T.WHITE, [0.5, 0.49, 0.47], 1, 1);
+  if (o.shop) wall(-W, W, 0.3, foot, D, T.SHOP, [1, 1, 1], Math.max(2, Math.round(o.w / 5)), 1);
+  else wall(-W, W, 0.3, foot, D, T.STONE, dim, o.w / 3, 0.3);
+  if (o.roof && !o.office) hipped(b, o, o.w, o.d, top, 2.1, 0.4);
+  else {
+    quad(b, [at(-W, top - 0.02, D), at(W, top - 0.02, D), at(W, top - 0.02, -D), at(-W, top - 0.02, -D)], T.SOIL, [0.66, 0.64, 0.62], 3, 3);
+    for (const v of [D - 0.12, -D + 0.12]) block(b, o, o.w, 0.24, top - 0.1, top + 0.8, T.WHITE, dim, 9, 9, 0, v);
+    block(b, o, 3.2, 3.2, top, top + 2.4, T.WHITE, dim, 9, 9, (r(1) - 0.5) * (o.w - 5), -1.5);
+  }
+  if (far) return;
+  // Balconies one above the other, open or glazed
+  if (!o.office) for (const u of o.w > 13 ? [-W * 0.52, W * 0.52] : [(r(2) - 0.5) * W * 0.6]) {
+    const glazed = r(3 + u) < 0.35, w = 1.7, rail = glazed ? T.WHITE : r(4) < 0.5 ? T.VENT : T.WHITE, c = glazed || rail === T.VENT ? [0.86, 0.86, 0.85] : dim;
+    for (let y = foot + (o.shop ? 0.05 : 3.1); y < top - 2; y += 3.1) {
+      const v = D + 1.15, box = (y0, y1, t, q, k = 1) => { wall(u - w, u + w, y0, y1, v, t, q, k, k); face(b, [at(u + w, y0, v), at(u + w, y0, D), at(u + w, y1, D), at(u + w, y1, v)], t, q, 1, 1); face(b, [at(u - w, y0, D), at(u - w, y0, v), at(u - w, y1, v), at(u - w, y1, D)], t, q, 1, 1); };
+      box(y - 0.16, y, T.WHITE, dim); box(y, y + 0.95, rail, c, rail === T.VENT ? 2 : 1); if (glazed) box(y + 0.95, y + 2.7, T.GLASS, [1.3, 1.35, 1.4], 2);
+      quad(b, [at(u - w, y - 0.16, D), at(u + w, y - 0.16, D), at(u + w, y - 0.16, v), at(u - w, y - 0.16, v)], T.WHITE, dim.map(q => q * 0.7)); quad(b, [at(u - w, y + (glazed ? 2.7 : 0), v), at(u + w, y + (glazed ? 2.7 : 0), v), at(u + w, y + (glazed ? 2.7 : 0), D), at(u - w, y + (glazed ? 2.7 : 0), D)], T.WHITE, dim);
+    }
+  }
+  if (o.shop) {
+    const two = o.w > 12.5, w = two ? W : o.w;
+    o.shop.slice(0, two ? 2 : 1).forEach((name, i) => {
+      const u = two ? (i ? W / 2 : -W / 2) : 0, c = SIGNS[Math.floor(r(6 + i) * SIGNS.length)];
+      shopSign(b, o, name, u, 2.95, D + 0.12, w - 0.5, 0.75, c, c[0] > 0.88 ? [0.12, 0.12, 0.14] : undefined);
+      if (r(8 + i) < 0.45) quad(b, [at(u - w / 2 + 0.4, 2.5, D + 1.4), at(u + w / 2 - 0.4, 2.5, D + 1.4), at(u + w / 2 - 0.4, 2.95, D + 0.1), at(u - w / 2 + 0.4, 2.95, D + 0.1)], T.CLOTH, c, 6, 1);
+    });
+  } else { quad(b, [at(-0.7, 0.05, D + 0.02), at(0.7, 0.05, D + 0.02), at(0.7, 2.3, D + 0.02), at(-0.7, 2.3, D + 0.02)], T.WHITE, [0.24, 0.2, 0.18]); wall(-1.1, 1.1, 2.35, 2.5, D + 0.5, T.WHITE, dim, 1, 1); }
+  if (!o.roof) { // water heaters and a dish
+    for (let k = 0; k < 2; k++) { const u = -W * 0.5 + k * W * 0.9; quad(b, [at(u - 1, top + 0.5, 2.8), at(u + 1, top + 0.5, 2.8), at(u + 1, top + 1.8, 1.5), at(u - 1, top + 1.8, 1.5)], T.WHITE, [0.12, 0.16, 0.26]); block(b, o, 1.7, 0.6, top + 1.7, top + 2.3, T.WHITE, [0.9, 0.9, 0.92], 4, 4, u, 1.2); }
+  }
+}
+
 const THINGS = {
+  car() {}, // drawn one by one, as the traffic is
+  fountain(b, o) { const at = local(o); turned(b, o, [[3.2, -1], [3.2, 0.6], [2.8, 0.6], [2.8, 0.35]], 12, T.STONE, [0.88, 0.86, 0.8]); turned(b, o, [[2.8, 0.42], [0, 0.44]], 12, T.WHITE, [0.4, 0.64, 0.72]); turned(b, o, [[0.35, 0], [0.25, 1.4], [1.1, 1.8], [0, 1.85]], 8, T.STONE, [0.9, 0.88, 0.83]); },
+  bench(b, o) { block(b, o, 1.8, 0.5, 0.38, 0.46, T.BARK, [0.62, 0.42, 0.24], 2, 2); block(b, o, 1.8, 0.08, 0.5, 0.95, T.BARK, [0.62, 0.42, 0.24], 2, 2, 0, -0.24); for (const u of [-0.75, 0.75]) block(b, o, 0.08, 0.45, -0.2, 0.4, T.WHITE, [0.2, 0.2, 0.22], 2, 2, u); const at = local(o); quad(b, [at(-0.9, 0.46, 0.25), at(0.9, 0.46, 0.25), at(0.9, 0.46, -0.25), at(-0.9, 0.46, -0.25)], T.BARK, [0.7, 0.48, 0.28]); },
+  // Street tree with a tall trunk
+  plane(b, o) { const k = o.size; turned(b, o, [[0.17 * k, -1], [0.12 * k, 2.6 * k]], 5, T.BARK, [0.6, 0.55, 0.46]); turned(b, o, [[0.5 * k, 2.3 * k], [1.75 * k, 3.3 * k], [1.9 * k, 4.5 * k], [1.2 * k, 5.7 * k], [0, 6.2 * k]], 7, T.LEAF, [0.38, 0.54, 0.26]); },
   flats(b, o, far) {
+    if (o.town) { townHouse(b, o, far); return; }
     const top = 3.1 * o.floors;
     block(b, o, o.w, o.d, -SINK, 0, T.WHITE, [0.55, 0.54, 0.52], 8, 4);
     const at = block(b, o, o.w, o.d, 0, top, T.FLATS, o.paint, 8, 6.2);
@@ -193,8 +323,14 @@ const THINGS = {
       turned(b, o, [[1, 26.5], [0, 32]], 8, T.WHITE, lead, ...k);
     }
   },
-  sign: signMesh,
+  sign(b, o) { signMesh(b, o); if (o.paint) laneArrows(b, o.s + o.dir * 16, o.dir, o.paint); },
   signal: signalMesh,
+  // Bus shelter: glass behind, a bench, a flat roof
+  shelter(b, o) {
+    const at = block(b, o, 3.8, 1.6, 2.4, 2.55, T.WHITE, [0.2, 0.3, 0.42], 9, 9); quad(b, [at(-1.9, 2.55, 0.8), at(1.9, 2.55, 0.8), at(1.9, 2.55, -0.8), at(-1.9, 2.55, -0.8)], T.WHITE, [0.3, 0.4, 0.5]);
+    for (const u of [-1.75, 1.75]) for (const v of [-0.6, 0.6]) block(b, o, 0.08, 0.08, -0.4, 2.4, T.WHITE, [0.3, 0.32, 0.35], 4, 4, u, v);
+    block(b, o, 3.4, 0.05, 0.35, 2.2, T.GLASS, [1.3, 1.4, 1.5], 1.2, 2, 0, -0.62); block(b, o, 2.6, 0.4, 0.42, 0.5, T.BARK, [0.62, 0.44, 0.28], 3, 3, 0, -0.35); shopSign(b, o, 'DURAK', 0, 2.42, 0.81, 1.4, 0.2, [0.05, 0.27, 0.62]);
+  },
   // Crossing for pedestrians and the stop lines
   zebra(b, { j }) {
     for (const dir of [1, -1]) {
@@ -202,6 +338,7 @@ const THINGS = {
       const patch = (u0, u1, a, c) => quad(b, [at(u0, a), at(u0, c), at(u1, c), at(u1, a)], T.PAINT, WHITE);
       for (let k = verge + 0.4; k < outer - 0.3; k += 1) for (const u of [9.5, -9.5]) patch(u, u + Math.sign(u) * 3, k, k + 0.5);
       patch(14.6, 15.1, inner, outer);
+      laneArrows(b, j.s - dir * 27, dir, ['left', 'right']);
     }
   },
   canopy(b, o) {
@@ -235,7 +372,7 @@ const THINGS = {
   },
   parked(b, o) {
     const at = local(o), m = vehicle(o.model, o.paint);
-    for (let i = 0; i < m.length; i += 10) { const p = at(m[i], m[i + 1], m[i + 2]); b.push(p[0], p[1], p[2]); for (let k = 3; k < 10; k++) b.push(m[i + k]); }
+    for (let i = 0; i < m.length; i += 10) { const p = at(m[i], m[i + 1], m[i + 2]), uv = m[i + 5] >= T.BODY && m[i + 5] <= T.MATTE ? turnedNormal(m[i + 3], m[i + 4], o.h) : [m[i + 3], m[i + 4]]; b.push(p[0], p[1], p[2], ...uv); for (let k = 5; k < 10; k++) b.push(m[i + k]); }
   },
   castle(b, o) {
     const stone = [0.8, 0.72, 0.58], wall = (w, d, x, z, h) => block(b, o, w, d, -22, h, T.STONE, stone, 5, 5, x, z);

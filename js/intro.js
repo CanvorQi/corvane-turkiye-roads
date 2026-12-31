@@ -34,7 +34,7 @@ export class Intro {
   // Returns true when finished
   draw(hud, dt) {
     this.t += dt;
-    const { t, audio } = this, c = hud.ctx, W = hud.canvas.width, H = hud.canvas.height;
+    const { t, audio } = this, c = hud.ctx, W = hud.w, H = hud.h;
     this.cue(0.1, () => audio.pass());
     this.cue(SLAM, () => audio.crash(18));
     LETTERS.forEach((_, i) => this.cue(FIRST + i * STEP, () => audio.beep([[330, 392, 440, 494, 587, 659][i]], 0.09, 0.1)));
@@ -68,7 +68,7 @@ export class Intro {
         c.drawImage(image, a, EMBLEM, b - a, image.height - EMBLEM, x0 + a, y0 + EMBLEM + 2 - hop, b - a, image.height - EMBLEM);
       });
     }
-    if (t > GAMES) hud.text('G A M E S', W / 2 + 1, y0 + image.height + 10, NAVY, 1, 0.5, null);
+    if (t > GAMES) hud.pixels('G A M E S', W / 2 + 1, y0 + image.height + 10, NAVY, 1, 0.5);
     if (t > SLAM && t < SLAM + 0.07) { c.fillStyle = '#fff'; c.fillRect(0, 0, W, H); }
 
     const fade = (t - FADE[0]) / (FADE[1] - FADE[0]);

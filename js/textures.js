@@ -4,7 +4,8 @@ import { makeRng } from './rng.js';
 export const TILE = 32;
 export const T = Object.fromEntries([
   'WHITE', 'GLOW', 'ASPHALT', 'WORN', 'PAINT', 'SOIL', 'LEAF', 'FLATS', 'HOUSE', 'ROOF', 'STONE', 'BARK',
-  'GLASS', 'GRILLE', 'PLATE', 'WOOD', 'METAL', 'CLOTH', 'SKIN', 'VENT', 'REFLEX',
+  'GLASS', 'GRILLE', 'PLATE', 'WOOD', 'METAL', 'CLOTH', 'SKIN', 'VENT', 'REFLEX', 'PAVE', 'SHOP', 'OFFICE', 'BRICKS',
+  'BODY', 'PANE', 'CHROME', 'MATTE', // surfaces of cars, shaded by their normals: uv carries the normal
 ].map((name, k) => [name, k]));
 
 const GLOW = 0, LIT = 128, MATTE = 255;
@@ -56,6 +57,15 @@ export function makeTextures() {
     if (w && y > 9 && y < 21) return x === 4 || x === 9 || x === 23 || x === 28 || y === 10 || y === 20 ? grey(236) : [78, 96, 112, LIT];
     return y < 4 ? grey(186, 12) : grey(244, 12);
   });
+  // Pavement: grey blocks with a row of red ones along the kerb
+  put(T.PAVE, (x, y) => { const joint = y % 8 === 0 || (x + (y >> 3) % 2 * 4) % 8 === 0, k = (joint ? 150 : 196) + (rng() - 0.5) * 18; return x < 5 && !joint ? [k * 0.92, k * 0.66, k * 0.56] : [k, k * 0.98, k * 0.94]; });
+  // Ground floor with a shop: glass, frames, a door, and a sill below
+  put(T.SHOP, (x, y) => (y > 28 ? grey(214, 6) : y < 3 ? grey(110, 10) : x % 16 < 1 || y === 22 ? grey(70) : x > 12 && x < 18 && y < 21 ? (x === 13 || x === 17 || y === 20 ? grey(96) : [44, 54, 62, LIT]) : [58 + y * 2, 72 + y * 2, 84 + y * 2, LIT]));
+  // Offices: bands of glass
+  put(T.OFFICE, (x, y) => { const wy = y % 16; return wy < 5 ? grey(214, 8) : x % 8 === 0 || wy === 5 ? grey(150) : [66 + wy * 5, 88 + wy * 5, 106 + wy * 5, lit[(x >> 4) + 2 * (y >> 4)] ? LIT : MATTE]; });
+  // Bare concrete blocks: the side walls that no window looks out of
+  put(T.BRICKS, (x, y) => (y % 16 < 1 ? grey(206, 6) : grey(232, 16)));
+  for (const t of [T.BODY, T.PANE, T.CHROME, T.MATTE]) put(t, () => [255, 255, 255]);
   // Clay tiles
   put(T.ROOF, (x, y) => { const k = (y % 5 === 0 ? 118 : x % 4 === 0 ? 150 : 186) + (rng() - 0.5) * 30; return [k, k * 0.5, k * 0.34]; });
 

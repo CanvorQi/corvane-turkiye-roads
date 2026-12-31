@@ -1,6 +1,6 @@
 // Tiny WebGL2 renderer with a late-90s console look: low resolution,
 // jittery vertices, 15-bit colour with ordered dithering, screen-door alpha.
-import { TILE, makeTextures } from './textures.js';
+import { T, TILE, makeTextures } from './textures.js';
 
 export const STRIDE = 10; // pos3 uv2 tile1 rgba4
 
@@ -13,8 +13,12 @@ uniform mat4 uView, uModel;
 uniform vec3 uBase;
 uniform vec2 uRes;
 uniform float uClean;
-out vec2 vUv; out vec4 vCol; out vec3 vPos; flat out float vTile;
+out vec2 vUv; out vec4 vCol; out vec3 vPos, vNorm; flat out float vTile;
 void main() {
+  // Paint, glass, chrome and plastic carry a normal, folded into two numbers, where others have their place on the tile
+  vec3 n = vec3(aUv.x, 1.0 - abs(aUv.x) - abs(aUv.y), aUv.y);
+  if (n.y < 0.0) n.xz = (1.0 - abs(n.zx)) * vec2(n.x < 0.0 ? -1.0 : 1.0, n.z < 0.0 ? -1.0 : 1.0);
+  vNorm = mat3(uModel) * n;
   vec4 w = uModel * vec4(aPos, 1.0);
   vec4 p = uView * w;
   if (p.w > 0.5 && uClean < 0.5) {
@@ -37,14 +41,31 @@ vec3 crunch(vec3 c) { if (uClean > 0.5) return c; return floor(clamp(c, 0.0, 1.0
 const FS = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2DArray;
 uniform sampler2DArray uTex;
-uniform vec3 uFog, uLight, uEye;
-uniform float uNight, uFar, uHaze, uWet;
+uniform vec3 uFog, uLight, uEye, uTop, uSun;
+uniform float uNight, uFar, uHaze, uWet, uClear;
 uniform vec2 uSnow;          // how white the ground is, and from which height up
 uniform int uCones, uBulbs;  // headlights: position and strength, forward vector; street lamps: position and strength
 uniform vec4 uCone[6], uBulb[10];
 uniform vec2 uWay[6];
-in vec2 vUv; in vec4 vCol; in vec3 vPos; flat in float vTile;
+in vec2 vUv; in vec4 vCol; in vec3 vPos, vNorm; flat in float vTile;
 out vec4 o;
+// What is seen in a polished surface: the sky, a dark skyline and the road
+vec3 around(vec3 d) {
+  vec3 c = d.y > 0.0 ? mix(uFog, uTop, clamp(d.y * 1.65, 0.0, 1.0)) : uFog;
+  return mix(uLight * vec3(0.2, 0.2, 0.19), c, smoothstep(-0.04, 0.14, d.y));
+}
+// Curved surfaces of vehicles
+vec3 polished(int tile, vec3 paint, vec3 light) {
+  vec3 n = normalize(vNorm), v = normalize(uEye - vPos);
+  if (dot(n, v) < 0.0) n = normalize(n - 2.0 * dot(n, v) * v);
+  vec3 r = reflect(-v, n), seen = around(r);
+  float sun = max(dot(n, uSun), 0.0), glint = max(dot(r, uSun), 0.0), edge = pow(1.0 - max(dot(n, v), 0.0), 5.0), day = uClear * (1.0 - uNight);
+  vec3 c = paint * light * (0.56 + 0.24 * n.y + 0.36 * sun * mix(0.5, 1.0, uClear));
+  if (tile == ${T.BODY}) return mix(c, seen, 0.05 + 0.5 * edge) + light * day * (0.7 * pow(glint, 180.0) + 0.1 * pow(glint, 14.0));
+  if (tile == ${T.PANE}) return mix(c, seen, 0.12 + 0.7 * edge) + light * day * 0.8 * pow(glint, 260.0);
+  if (tile == ${T.CHROME}) return mix(c * 0.7, paint * seen * 1.1, 0.62) + light * day * 0.5 * pow(glint, 60.0);
+  return c + light * day * 0.04 * pow(glint, 10.0);
+}
 ${DITHER}
 void main() {
   if (vCol.a < bayer(gl_FragCoord.xy)) discard;
@@ -74,7 +95,7 @@ void main() {
   }
   if (tarmac) base *= 1.0 - 0.34 * uWet;
   if (tile == 20) light = max(light, vec3(0.95, 0.93, 0.86) * back);
-  vec3 c = base * light;
+  vec3 c = tile >= ${T.BODY} && tile <= ${T.MATTE} ? polished(tile, vCol.rgb, light) : base * light;
   if (tarmac && uWet > 0.0) c = mix(c, uFog * 0.95, uWet * 0.62 * pow(1.0 - clamp(normalize(uEye - vPos).y, 0.0, 1.0), 6.0) * (0.55 + t.r));
   // Texture alpha marks self-lit texels: 0 always glows, half glows at night
   if (t.a < 0.25) c = t.rgb * vCol.rgb;
@@ -226,6 +247,7 @@ export class Renderer {
     gl.uniform3fv(u.uEye, eye); this.base = eye; gl.uniform3fv(u.uBase, eye);
     gl.uniform3fv(u.uFog, env.fog);
     gl.uniform3fv(u.uLight, env.light);
+    gl.uniform3fv(u.uTop, env.top); gl.uniform3fv(u.uSun, env.sun); gl.uniform1f(u.uClear, env.clear);
     gl.uniform1f(u.uNight, env.night);
     gl.uniform1f(u.uFar, env.far);
     gl.uniform1f(u.uHaze, 1);
@@ -241,12 +263,12 @@ export class Renderer {
   bare() { this.gl.uniform2f(this.main.u.uSnow, 0, 0); }
 
   // Continue with another camera on top of everything drawn so far
-  layer(view, eye, light) {
+  layer(view, eye, light, sun) {
     const gl = this.gl, u = this.main.u;
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.uniformMatrix4fv(u.uView, false, view);
     gl.uniform3fv(u.uEye, eye); this.base = [0, 0, 0]; gl.uniform3fv(u.uBase, this.base);
-    gl.uniform3fv(u.uLight, light);
+    gl.uniform3fv(u.uLight, light); gl.uniform3fv(u.uSun, sun);
     gl.uniform1i(u.uCones, 0); gl.uniform1i(u.uBulbs, 0); gl.uniform1f(u.uWet, 0);
     this.bare();
   }

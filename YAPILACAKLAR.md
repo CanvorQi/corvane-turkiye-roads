@@ -1,6 +1,6 @@
 # Corvane: Türkiye Roads - Yapılacaklar
 
-Son güncelleme: 28 Aralık 2026, sürüm 1.3
+Son güncelleme: 31 Aralık 2026, sürüm 1.5
 
 ## Değişmeyen kararlar
 
@@ -61,7 +61,9 @@ Son güncelleme: 28 Aralık 2026, sürüm 1.3
 - [x] Aynı arabalar trafikte de geziyor
 - [x] Marka adları için hızlı web araması (yayından önce TÜRKPATENT ve EUIPO kayıtlarından da bakılmalı)
 - [x] Her arabaya özel ayar: tork, vites oranı, lastik, süspansiyon, direksiyon
-- [ ] On arabanın sürüşünü ve sesini oynayarak onayla
+- [x] 30 yeni araba: bugünün bilinen orta sınıf modellerinin kurgu karşılıkları (toplam 40)
+- [x] Bütün arabaların dışı ve içi modele özgü çizgilerle yeniden yapıldı
+- [ ] Kırk arabanın sürüşünü ve sesini oynayarak onayla
 
 ## 5. Hava, zaman, radyo (yapıldı)
 
@@ -114,6 +116,14 @@ Son güncelleme: 28 Aralık 2026, sürüm 1.3
 - [ ] Dalga ve martı sesini dinleyerek onayla
 - [ ] Kavşakları ve Burdur yolunu oynayarak onayla
 
+## Şehirler ve levhalar (1.4)
+
+- [x] Şehirlerde caddeler, ara sokaklar, kaldırımlar, dükkânlar, parklar
+- [x] Mahalle ve sokak levhaları, tek yön, dur, park yasağı, durak
+- [x] Anayolda yol üstü yön levhaları, virajlarda viraj levhaları
+- [x] Arka sokaklarda gezen ve park etmiş arabalar
+- [ ] Şehirleri ve levhaları oynayarak onayla
+
 ## Sonrası
 
 - [ ] Rota görevleri (`js/route.js` bunun için duruyor, şimdilik yalnız testler kullanıyor)
@@ -132,3 +142,16 @@ Son güncelleme: 28 Aralık 2026, sürüm 1.3
 - [OpenStreetMap lisansı](https://www.openstreetmap.org/copyright)
 - [Copernicus DEM](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM)
 - Yükseklik karosu (Denizli bölgesi): `https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N37_00_E029_00_DEM/Copernicus_DSM_COG_10_N37_00_E029_00_DEM.tif`
+
+## Arayüz, fare, harita (1.5)
+
+- [x] Arayüz yenilendi: ekranın tam çözünürlüğünde, yol levhası karakterinde yazı, piksel logo
+- [x] Garajda arabayı fareyle çevirme, yaklaşma, içine bakma
+- [x] Sürüşte fareyle bakınma, Y ile sabitleme, tekerlekle uzaklık; kamera binaların içine girmez
+- [x] 10 yeni araba (toplam 50)
+- [x] Harita: sokaklar, binalar, parklar, mahalle ve sokak adları; sürükleme, tekerlek, tıklama
+- [x] Boşlukta biten sokaklar kaldırıldı, yamaçlara da sokak açıldı, şehir zemininden tarla renkleri çıktı
+- [x] Kırmızı ışığın hemen önünde tam hızla beliren arabalar düzeltildi
+- [ ] Fareyle bakınma hızını oynayarak onayla
+- [ ] Yeni arayüzü telefonda dene
+- [ ] Kullanılmayan `js/layout.js` silinsin mi, karar bekliyor

@@ -1,5 +1,6 @@
 // Calm traffic around the player: keeps its distance, keeps right, overtakes where the road is divided, stops at red.
 import { FLEET, PAINT_COUNT } from './fleet.js';
+import { Locals } from './locals.js';
 import { makeRng } from './rng.js';
 import { FORKS, JUNCTIONS, OVERTAKE, apart, fix, ground, halfWidth, lane, limitAt, narrow, point, runOf } from './world.js';
 
@@ -18,9 +19,11 @@ const TWINS = new Map(FORKS.map(l => [l, FORKS.filter(q => runOf(q.s) === runOf(
 const across = (s, dir, k) => dir * mix(mix(Math.abs(lane(s, 1)), OVERTAKE, k), Math.abs(lane(s, 1)), narrow(s));
 
 export class Traffic {
-  constructor(seed = 7) { this.rng = makeRng(seed); this.cars = []; this.cross = []; this.time = 0; this.events = []; this.count = LEVELS[1].cars; this.care = 1; this.queued = new Set(); }
+  constructor(seed = 7) { this.rng = makeRng(seed); this.cars = []; this.cross = []; this.time = 0; this.events = []; this.count = LEVELS[1].cars; this.care = 1; this.queued = new Set(); this.locals = new Locals(); }
 
-  clear() { this.cars = []; this.cross = []; this.queued.clear(); }
+  clear() { this.cars = []; this.cross = []; this.queued.clear(); this.locals.clear(); }
+  // The streets behind the main road, wherever the player's car is
+  streets(dt, car, all = false) { this.locals.populate(car.x, car.z, Math.round(this.count * 0.6), all); this.locals.step(dt, car); }
 
   pick() {
     const list = Object.entries(FLEET);
@@ -69,7 +72,7 @@ export class Traffic {
         const rest = Math.abs(d) - Math.abs(ps - (off ? l.end : l.s));
         if (rest > 40 && (off || this.rng() < 0.4)) s = off ? l.s + Math.sign(d) * rest : l.end + l.out * rest;
       }
-      if (runOf(s) === run && Math.abs(s - ps) < (all ? 45 : QUIET) || !inside(s, 30) || this.cars.some(c => c.dir === dir && Math.abs(c.s - s) < 26 + c.half) || JUNCTIONS.some(j => Math.abs(j.s - s) < 24)) continue;
+      if (runOf(s) === run && Math.abs(s - ps) < (all ? 45 : QUIET) || !inside(s, 30) || this.cars.some(c => c.dir === dir && Math.abs(c.s - s) < 26 + c.half) || JUNCTIONS.some(j => Math.abs(j.s - s) < 24 || (j.s - s) * dir > 0 && (j.s - s) * dir < 90)) continue; // nor where there is no room left to stop for the lights
       this.cars.push(this.make(this.pick(), s, dir));
     }
     if (this.cars.length > this.count) this.cars.length = this.count;
@@ -124,7 +127,7 @@ export class Traffic {
       // Nobody else may be in the middle of a turn when somebody crosses, and those on the lanes to be crossed must be far enough away
       const busy = this.cars.some(o => o !== c && o.turn && TWINS.get(l).includes(o.turn.l) && (left || o.turn.left));
       const coming = left && others.some(o => { if (o === c || o.turn || runOf(o.s) !== runOf(l.s) || o.dir !== l.side) return false; const gap = (l.s - o.s) * o.dir; return gap > -o.half - 9 && gap < 30 + o.v * 7; });
-      const free = !busy && !coming && !others.some(o => { if (o === c || runOf(o.s) !== runOf(s) || o.dir !== dir) return false; const gap = (s - o.s) * dir; return gap > -o.half - c.half - 4 && gap < (off ? 34 + o.v * 4 : 26) && (off ? Math.abs(o.lat) > 5 || (o.to !== undefined && Math.abs(o.to) > 5) : true); });
+      const free = !busy && !coming && !others.some(o => { if (o === c || runOf(o.s) !== runOf(s) || o.dir !== dir) return false; const gap = (s - o.s) * dir; return gap > -o.half - c.half - 4 && gap < (off ? 34 + o.v * (left ? 6.5 : 4) : 26) && (off && !left ? Math.abs(o.lat) > 5 || (o.to !== undefined && Math.abs(o.to) > 5) : true); });
       v = Math.min(v, Math.sqrt((free ? 25 : 0) + 2 * 1.5 * Math.max(0, room)));
       if (left && !free && room < 3) c.delay += this.dt;
       if (free && room < 0.6 && (wide ? c.k > 0.9 : c.k < 0.05) && !c.shock) {
@@ -214,11 +217,11 @@ export class Traffic {
       if (near && this.count && !this.queued.has(j) && p.light === 'green') {
         this.queued.add(j);
         const side = this.rng() < 0.5 ? 1 : -1, n = 1 + Math.floor(this.rng() * 2);
-        for (let i = 0; i < n; i++) { const model = ['serce', 'hatch', 'lodos', 'city', 'van'][Math.floor(this.rng() * 5)], f = FLEET[model]; this.cross.push({ model, f, paint: Math.floor(this.rng() * PAINT_COUNT), j, side, at: -halfWidth(j.s) - 5 - i * 7, v: 0, half: f.half, wide: f.wide, a: 0, shock: 0, cross: true, y: 0, h: 0, pitch: 0 }); }
+        for (let i = 0; i < n; i++) { const model = ['serce', 'hatch', 'lodos', 'city', 'van', 'talya', 'korsar', 'duman', 'sahra', 'elize'][Math.floor(this.rng() * 10)], f = FLEET[model]; this.cross.push({ model, f, paint: Math.floor(this.rng() * PAINT_COUNT), j, side, at: -halfWidth(j.s) - 5 - i * 7, v: 0, half: f.half, wide: f.wide, a: 0, shock: 0, cross: true, y: 0, h: 0, pitch: 0 }); }
       }
       if (!near) this.queued.delete(j);
     }
-    this.cross = this.cross.filter(c => c.at < 104 && player && Math.abs(c.j.s - player.s) < 460);
+    this.cross = this.cross.filter(c => c.at < halfWidth(c.j.s) + 86 && player && Math.abs(c.j.s - player.s) < 460);
     for (const c of this.cross) {
       c.shock = Math.max(0, c.shock - dt);
       const p = phase(c.j, this.time), edge = -halfWidth(c.j.s) - 3, waiting = c.at < edge, go = p.light === 'red' && p.left > 5.2 && p.left < CYCLE[2] - 1.2;
@@ -236,7 +239,7 @@ export class Traffic {
     }
   }
 
-  all() { return this.cross.length ? [...this.cars, ...this.cross] : this.cars; }
+  all() { return this.cross.length || this.locals.cars.length ? [...this.cars, ...this.cross, ...this.locals.cars] : this.cars; }
 
   // Keeps the player's car out of the others. Nobody is hurt: speeds are shared out and the other car stops for a moment.
   // Returns how hard they met, in m/s

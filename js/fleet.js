@@ -1,13 +1,10 @@
 // The vehicles of the traffic. All fictional. pace: how they cruise (share of the limit, m/s ceiling), share: how common they are.
 import { CARS } from './cars.js';
-import { box, carMesh, quad, wheel, wheelX } from './models.js';
+import { carMesh, wheel, wheelR, wheelX } from './body.js';
+import { LOOKS } from './looks.js';
+import { box, quad } from './models.js';
 import { T } from './textures.js';
 
-const look = {
-  nose: [[0, 0.56], [0.05, 0.8], [0.35, 0.91]], tail: [[0.06, 1.0], [0.03, 0.94], [0, 0.56]],
-  taper: 0.16, shoulder: 0.9, tumble: 0.17, win: [[0.12, 0.47], [0.51, 0.82]], doors: 4,
-  lamps: 'projector', grille: 'mouth', rear: 'block', bumper: 'moulded', rim: 'cover', trim: 'black',
-};
 const PAINTS = [[0.9, 0.9, 0.88], [0.55, 0.58, 0.61], [0.16, 0.17, 0.2], [0.6, 0.12, 0.1], [0.16, 0.3, 0.52], [0.72, 0.66, 0.5], [0.2, 0.36, 0.26]];
 
 export const FLEET = {
@@ -21,12 +18,14 @@ export const FLEET = {
   hikawa: { share: 3, pace: [0.97, 33], mass: 1370, spec: CARS.hikawa },
   silvan: { share: 1.5, pace: [1.04, 36], mass: 1640, spec: CARS.silvan },
   regent: { share: 1.5, pace: [1.05, 36], mass: 1590, spec: CARS.regent },
-  city: { share: 3, pace: [0.9, 28], mass: 900, spec: { half: 1.76, wide: 0.81, belt: 0.95, roof: 1.5, cabin: [-1.12, -0.4, 1.15, 1.6], axle: 1.18, look: { ...look, nose: [[0, 0.56], [0.05, 0.8], [0.22, 0.9]], doors: 2, win: [[0.12, 0.55], [0.6, 0.86]], lamps: 'round', grille: 'closed', bumper: 'black' } } },
-  van: { share: 4, pace: [0.92, 30], mass: 1500, spec: { tall: true, half: 2.2, wide: 0.91, belt: 1.06, roof: 1.84, cabin: [-1.25, -0.62, 2.0, 2.14], axle: 1.36, look: { ...look, nose: [[0, 0.56], [0.05, 0.84], [0.3, 0.98]], tail: [[0.03, 1.06], [0.02, 0.96], [0, 0.56]], shoulder: 0.96, tumble: 0.08, win: [[0.07, 0.29]], grille: 'closed', bumper: 'black', rim: 'steel' } } },
-  dolmus: { share: 3, pace: [0.88, 25], mass: 2800, spec: { tall: true, half: 2.95, wide: 0.99, belt: 1.18, roof: 2.45, cabin: [-2.2, -1.65, 2.75, 2.88], axle: 1.85, look: { ...look, nose: [[0, 0.56], [0.05, 0.9], [0.35, 1.08]], tail: [[0.03, 1.16], [0.02, 1.0], [0, 0.56]], taper: 0.08, shoulder: 0.97, tumble: 0.08, doors: 2, win: [[0.06, 0.2], [0.23, 0.42], [0.45, 0.64], [0.67, 0.86]], grille: 'slats', bumper: 'black', rim: 'steel' } } },
-  coach: { share: 3, pace: [0.9, 26], mass: 14000, spec: { bus: true, tall: true, half: 6.1, wide: 1.27, belt: 1.55, roof: 3.4, cabin: [-6.05, -5.8, 5.94, 6.02], axle: 3.6, look: { ...look, nose: [[0, 0.5], [0.03, 1.5]], tail: [[0.03, 1.5], [0, 0.5]], taper: 0.04, shoulder: 0.99, tumble: 0.05, doors: 0, grille: 'closed', bumper: 'black', rim: 'steel', win: [[0.01, 0.12], [0.135, 0.245], [0.26, 0.37], [0.385, 0.495], [0.51, 0.62], [0.635, 0.745], [0.76, 0.87], [0.885, 0.985]] } } },
-  truck: { share: 6, pace: [0.8, 23], mass: 18000, half: 4.5, wide: 1.25, build: truck },
-  tractor: { share: 1.5, pace: [0.4, 8], mass: 4500, half: 3.6, wide: 1.05, build: tractor },
+  // The newer models: how common, how quick
+  ...Object.fromEntries(Object.entries({ talya: [4, 0.95, 31], lorient: [4, 1, 34], elize: [3, 0.93, 30], elara: [2.5, 0.98, 33], oktans: [2.5, 1.02, 35], monsun: [3, 1.03, 36], amsel: [1, 1.05, 36], doruk: [1.5, 1.08, 38], sahra: [3, 0.95, 31], prisma: [3, 0.97, 33], mistral: [2.5, 0.98, 33], korsar: [3, 0.98, 33], yara: [1.5, 0.96, 32], site: [1.5, 0.95, 31], birke: [2.5, 1.02, 35], levante: [2, 1.05, 36], aster: [2, 1.01, 34], forum: [2.5, 1, 34], poyraz: [3.5, 0.98, 33], kaptan: [2.5, 0.98, 33], terra: [1.5, 1, 34], viraj: [1.5, 1.02, 35], cerid: [2, 0.99, 33], duman: [3, 0.95, 32], kasgar: [2.5, 0.99, 33], massif: [2.5, 1, 34], taiga: [2, 1.01, 34], spora: [2, 1.02, 35], turan: [2.5, 1.01, 34], bozkir: [2.5, 1.02, 35], safir: [2, 1.05, 37], cadde: [2, 1.02, 35], pazar: [5, 0.92, 30], dalga: [3, 1, 34], kayra: [2, 1, 34], kumsal: [2.5, 0.96, 32], meltem: [2, 0.98, 33], kodan: [1.5, 1.03, 35], altay: [3, 1.02, 35], meridyen: [2.5, 1.05, 37] }).map(([k, [share, ...pace]]) => [k, { share, pace, mass: CARS[k].mass, spec: CARS[k] }])),
+  city: { share: 6, pace: [0.9, 28], mass: 900, spec: { half: 1.76, wide: 0.81, belt: 0.95, roof: 1.5, cabin: [-1.12, -0.4, 1.15, 1.6], axle: 1.18, look: LOOKS.city } },
+  van: { share: 8, pace: [0.92, 30], mass: 1500, spec: { tall: true, half: 2.2, wide: 0.91, belt: 1.06, roof: 1.84, cabin: [-1.25, -0.62, 2.0, 2.14], axle: 1.36, look: LOOKS.van } },
+  dolmus: { share: 6, pace: [0.88, 25], mass: 2800, spec: { tall: true, half: 2.95, wide: 0.99, belt: 1.18, roof: 2.45, cabin: [-2.2, -1.65, 2.75, 2.88], axle: 1.85, look: LOOKS.dolmus } },
+  coach: { share: 6, pace: [0.9, 26], mass: 14000, spec: { bus: true, tall: true, half: 6.1, wide: 1.27, belt: 1.55, roof: 3.4, cabin: [-6.05, -5.8, 5.94, 6.02], axle: 3.6, look: LOOKS.coach } },
+  truck: { share: 12, pace: [0.8, 23], mass: 18000, half: 4.5, wide: 1.25, build: truck },
+  tractor: { share: 3, pace: [0.4, 8], mass: 4500, half: 3.6, wide: 1.05, build: tractor },
 };
 for (const f of Object.values(FLEET)) { f.half ??= f.spec.half; f.wide ??= f.spec.wide; f.heavy = f.mass > 2500; }
 export const PAINT_COUNT = PAINTS.length;
@@ -98,16 +97,11 @@ function tractor(paint, n, field = false) {
   return b;
 }
 
-const cache = new Map();
 // Triangles of a vehicle standing at the origin, nose to -z
 export function vehicle(model, paint) {
-  const k = model + paint;
-  if (!cache.has(k)) {
-    const f = FLEET[model], c = PAINTS[paint];
-    let b;
-    if (f.build) b = f.build(c, paint);
-    else { b = carMesh(f.spec, c); for (const s of [-1, 1]) wheel(b, s * wheelX(f.spec), 0.34, -f.spec.axle, f.spec.look.rim); }
-    cache.set(k, b);
-  }
-  return cache.get(k);
+  const f = FLEET[model], c = PAINTS[paint];
+  if (f.build) return f.build(c, paint);
+  const b = carMesh(f.spec, c, false), R = wheelR(f.spec);
+  for (const s of [-1, 1]) for (const e of [-1, 1]) wheel(b, s * wheelX(f.spec), R, e * f.spec.axle, f.spec.look.rim, R, s, false);
+  return b;
 }

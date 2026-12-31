@@ -120,9 +120,66 @@ const DRAW = {
   },
 };
 
+const chevron = (p, u, y, size, d, c) => { const w = size * 0.34, h = size / 2; for (const e of [-1, 1]) { const q = [[u - d * w * 0.9, y + h + e * h], [u + d * w * 0.1, y + h + e * h], [u + d * w, y + h], [u, y + h]]; p.shape(d * e > 0 ? q.reverse() : q, c); } };
+Object.assign(DRAW, {
+  // T-33: red arrowheads on white along the outside of a bend
+  chevron(p, o, y) { y -= 0.6; const n = o.wide > 1 ? 3 : 1, w = o.wide / 2; p.back(-w, y, w, y + 0.8).rect(-w, y, w, y + 0.8, WHITE).layer(); for (let k = 0; k < n; k++) chevron(p, (k - (n - 1) / 2) * 0.6, y + 0.06, 0.68, o.right ? 1 : -1, RED); return [n > 1 ? w * 0.6 : 0, 0.8]; },
+  // Name of a street on the corner
+  street(p, o) { const w = o.wide / 2, y = 2.3; p.back(-w, y, w, y + 0.62).rect(-w, y, w, y + 0.62, WHITE).layer().rect(-w + 0.03, y + 0.03, w - 0.03, y + 0.39, [0.06, 0.2, 0.46]).layer().text(o.text, 0, y + 0.1, 0.2, WHITE, 0.5).text(o.over, 0, y + 0.44, 0.12, [0.7, 0.1, 0.1], 0.5); return [0, 0.8]; },
+  // Where a neighbourhood begins
+  quarter(p, o, y) { const w = o.wide / 2, k = o.small ? 0.15 : 0.24, h = k + 0.38; p.back(-w, y, w, y + h).plate(-w, y, w, y + h, WHITE, [0.06, 0.2, 0.46]).text(o.text, 0, y + 0.17, k, [0.06, 0.2, 0.46], 0.5); return [o.small ? 0 : w * 0.6, h]; },
+  oneway(p, o, y) { p.back(-0.45, y, 0.45, y + 0.3).rect(-0.45, y, 0.45, y + 0.3, BLUE).layer().stroke([o.right ? -0.32 : 0.32, y + 0.15], [o.right ? 0.12 : -0.12, y + 0.15], 0.08, WHITE); const d = o.right ? 1 : -1, q = [[d * 0.1, y + 0.03], [d * 0.36, y + 0.15], [d * 0.1, y + 0.27]]; p.shape(d > 0 ? q : q.reverse(), WHITE); return [0, 0.3]; },
+  noentry(p, o, y) { const r = o.size / 2; p.disc(0, y + r, r, WHITE).layer().disc(0, y + r, r * 0.94, RED).layer().rect(-r * 0.68, y + r * 0.82, r * 0.68, y + r * 1.18, WHITE); return [0, o.size]; },
+  nopark(p, o, y) { const r = o.size / 2, k = r * 0.62; p.disc(0, y + r, r, RED).layer().disc(0, y + r, r * 0.8, BLUE).layer().stroke([-k, y + r + k], [k, y + r - k], r * 0.2, RED); return [0, o.size]; },
+  nopass(p, o, y) { const r = o.size / 2; p.disc(0, y + r, r, RED).layer().disc(0, y + r, r * 0.8, WHITE).layer(); for (const [u, c] of [[-0.36, RED], [0.36, BLACK]]) p.rect((u - 0.24) * r, y + r * 0.82, (u + 0.24) * r, y + r * 1.12, c).rect((u - 0.15) * r, y + r * 1.1, (u + 0.15) * r, y + r * 1.32, c).rect((u - 0.22) * r, y + r * 0.7, (u - 0.1) * r, y + r * 0.84, c).rect((u + 0.1) * r, y + r * 0.7, (u + 0.22) * r, y + r * 0.84, c); return [0, o.size]; },
+  // Pedestrian crossing: a walker on a white triangle
+  cross(p, o, y) { p.back(-0.35, y, 0.35, y + 0.75).rect(-0.38, y, 0.38, y + 0.76, BLUE).layer().shape([[-0.32, y + 0.08], [0.32, y + 0.08], [0, y + 0.66]], WHITE).layer(); p.disc(0.01, y + 0.45, 0.045, BLACK, 8).stroke([0, y + 0.4], [-0.01, y + 0.25], 0.07, BLACK).stroke([0, y + 0.27], [0.08, y + 0.13], 0.045, BLACK).stroke([-0.01, y + 0.27], [-0.09, y + 0.13], 0.045, BLACK); return [0, 0.76]; },
+  bus(p, o, y) { p.back(-0.3, y, 0.3, y + 0.8).rect(-0.32, y, 0.32, y + 0.8, BLUE).layer().rect(-0.24, y + 0.2, 0.24, y + 0.7, WHITE).layer().text('D', 0, y + 0.28, 0.34, BLACK, 0.5); return [0, 0.8]; },
+  // A side road joins the main one
+  joins(p, o, y) { const h = DRAW.warn(p, o, y), k = o.size; p.stroke([0, y + 0.14 * k], [0, y + 0.6 * k], 0.1 * k, BLACK).stroke([0, y + 0.3 * k], [(o.right ? 0.2 : -0.2) * k, y + 0.3 * k], 0.05 * k, BLACK); return [0, h]; },
+  twoway(p, o, y) { const h = DRAW.warn(p, o, y), k = o.size; for (const d of [-1, 1]) { const u = d * 0.09 * k, a = y + 0.16 * k, c = y + 0.5 * k; p.stroke([u, a + (d < 0 ? 0.1 * k : 0)], [u, c - (d > 0 ? 0.1 * k : 0)], 0.05 * k, BLACK); const t = d > 0 ? [[u - 0.07 * k, c - 0.12 * k], [u + 0.07 * k, c - 0.12 * k], [u, c]] : [[u - 0.07 * k, a + 0.12 * k], [u, a], [u + 0.07 * k, a + 0.12 * k]]; p.shape(t, BLACK); } return [0, h]; },
+});
+
+// Arrow inside a direction panel: down over a lane, up, or bent to a side; size is its height
+function arrow(p, u, y, size, way, c) {
+  const w = size * 0.17, d = way === 'left' ? -1 : 1, tip = q => p.shape(d > 0 || way === 'down' ? q : [...q].reverse(), c);
+  if (way === 'down') { p.stroke([u, y + size * 0.4], [u, y + size], w, c).shape([[u - size * 0.34, y + size * 0.45], [u, y], [u + size * 0.34, y + size * 0.45]], c); return; }
+  if (way === 'up') { p.stroke([u, y], [u, y + size * 0.6], w, c).shape([[u - size * 0.34, y + size * 0.55], [u + size * 0.34, y + size * 0.55], [u, y + size]], c); return; }
+  p.stroke([u - d * size * 0.2, y], [u - d * size * 0.2, y + size * 0.72], w, c);
+  p.stroke(d > 0 ? [u - size * 0.28, y + size * 0.65] : [u - size * 0.12, y + size * 0.65], d > 0 ? [u + size * 0.12, y + size * 0.65] : [u + size * 0.28, y + size * 0.65], w, c);
+  tip([[u + d * size * 0.08, y + size * 0.32], [u + d * size * 0.46, y + size * 0.65], [u + d * size * 0.08, y + size * 0.98]]);
+}
+// Signs over the carriageway (B-1b). o.panels, from left to right: { lines, num, way, local, wide }, lanes: how many arrows point down
+function gantryMesh(b, o) {
+  const p = new Panel(b, o), total = o.panels.reduce((n, q) => n + q.wide + 0.12, -0.12), tall = 2.1, y0 = 5.5, bar = (u0, v0, u1, v1, r, c = STEEL) => { p.depth = -0.1; p.stroke([u0, v0], [u1, v1], r, c); p.back(Math.min(u0, u1) - (u0 === u1 ? r / 2 : 0), Math.min(v0, v1) - (v0 === v1 ? r / 2 : 0), Math.max(u0, u1) + (u0 === u1 ? r / 2 : 0), Math.max(v0, v1) + (v0 === v1 ? r / 2 : 0)); };
+  p.post(0, y0 + tall, 0.15); if (o.span) p.post(-o.span, y0 + tall, 0.15);
+  const reach = o.span || total + 0.6;
+  for (const y of [y0 + 0.45, y0 + tall - 0.35]) bar(-reach, y, 0, y, 0.16);
+  for (let u = 0.6; u < reach - 0.5; u += 1.2) bar(-u, y0 + 0.45, -u - 1.1, y0 + tall - 0.35, 0.07);
+  let u = o.span ? -o.span / 2 - total / 2 : -reach + 0.1;
+  for (const q of o.panels) {
+    const a = u, c = u + q.wide, mid = (a + c) / 2, turn = q.way !== 'down', n = q.lines.length;
+    p.depth = 0.08; p.back(a, y0, c, y0 + tall); p.depth = 0.1; p.plate(a, y0, c, y0 + tall, BLUE, WHITE);
+    const at = turn ? (q.way === 'left' ? mid + 0.32 : mid - 0.32) : mid, foot = i => y0 + tall - 0.62 - i * 0.52, high = 0.33;
+    if (q.local) { const w = Math.max(...q.lines.map(t => textWidth(t))) * high / 7 / 2 + 0.12; p.rect(at - w, foot(n - 1) - 0.13, at + w, foot(0) + high + 0.13, WHITE).layer(); }
+    q.lines.forEach((t, i) => p.text(t, at, foot(i), high, q.local ? BLACK : WHITE, 0.5));
+    if (turn) arrow(p, q.way === 'left' ? a + 0.5 : c - 0.5, y0 + 0.55, 0.85, q.way, WHITE);
+    else for (const l of o.lanes) if (l > a + 0.3 && l < c - 0.3) arrow(p, l, y0 + 0.17, 0.5, 'down', WHITE);
+    if (q.num) { const w = textWidth(q.num) * 0.2 / 7 / 2, m = turn ? at : o.lanes.length > 1 ? (o.lanes[0] + o.lanes[1]) / 2 : a + w + 0.4; p.rect(m - w - 0.09, y0 + 0.2, m + w + 0.09, y0 + 0.52, WHITE).layer().rect(m - w - 0.06, y0 + 0.23, m + w + 0.06, y0 + 0.49, BLUE).layer().text(q.num, m, y0 + 0.26, 0.2, WHITE, 0.5); }
+    u = c + 0.12;
+  }
+}
+
 export function signMesh(b, o) {
+  if (o.type === 'over') { gantryMesh(b, o); return; }
   const p = new Panel(b, o), y = o.town ? 2.2 : 1.5, [u, h] = DRAW[o.type](p, o, y);
   for (const k of u ? [-u, u] : [0]) p.post(k, y + h * 0.92);
+}
+
+// Name over a shop window: u is its middle, y its foot, on a wall v out from the middle of the building
+export function shopSign(b, o, text, u, y, v, wide, tall, fill, ink = WHITE) {
+  const p = new Panel(b, o), size = Math.min(tall * 0.55, (wide - 0.4) / textWidth(text) * 7);
+  p.depth = v; p.rect(u - wide / 2, y, u + wide / 2, y + tall, fill).layer().text(text, u, y + (tall - size) / 2, size, ink, 0.5);
 }
 
 // Name board of a filling station or rest area, readable from both sides
