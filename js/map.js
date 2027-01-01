@@ -4,7 +4,7 @@ import { BAYS, GRIDS, JUNCTIONS, LAND_BOX, LAND_CELL, PARKS, RUNS, SIDES, STEP, 
 // Heights as map colours, from the plain to the peaks
 const TINTS = [[0, [168, 184, 146]], [150, [178, 188, 146]], [450, [196, 192, 148]], [900, [204, 190, 150]], [1400, [194, 176, 146]], [2100, [232, 230, 224]]], SEA = [112, 164, 196];
 const TOWN = '#dcd6c8', BLOCK = '#beb4a3', EDGE = '#8a7f70', PARK = '#93bf7c', STREET = '#fffdf7', CASE = '#a99f8e', AVENUE = '#ffe7a3', MAIN = '#f3ab2e', RIM = '#8a5410', COUNTRY = '#fbd277';
-const LANDMARKS = { castle: 'SELÇUK KALESİ', ruins: 'EFES', karahisar: 'KARAHİSAR', mevlana: 'MEVLANA', muradiye: 'MURADİYE', sardes: 'SARDES', anitkabir: 'ANITKABİR', ulucami: 'ULU CAMİ', maiden: 'KIZ KULESİ' };
+const LANDMARKS = { castle: 'SELÇUK KALESİ', ruins: 'EFES', karahisar: 'KARAHİSAR', mevlana: 'MEVLANA', muradiye: 'MURADİYE', sardes: 'SARDES', anitkabir: 'ANITKABİR', ulucami: 'ULU CAMİ', maiden: 'KIZ KULESİ', selimiye: 'SELİMİYE', arches: 'UZUNKÖPRÜ', horse: 'TRUVA ATI', abide: 'ŞEHİTLER ABİDESİ' };
 function tint(h) {
   let i = 1;
   while (i < TINTS.length - 1 && h > TINTS[i][0]) i++;

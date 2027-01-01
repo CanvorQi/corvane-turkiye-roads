@@ -5,14 +5,14 @@ import { boardMesh, local, shopSign, signMesh, signalMesh } from './signs.js';
 import { turnedNormal } from './body.js';
 import { vehicle } from './fleet.js';
 import { SIGHTS } from './mapdata.js';
-import { ENDS, FLARES, PARKS, WALK, blankAt, pavedAt, sideAt, CELL, CHUNK, DROP, N, RAIL, RAILS, RISE, SIDES, BAY, SKIRT, STEP, bayAt, chunkKey, columns, corner, halfWidth, lush, narrow, noise, objects, openAt, point, poleAt, project, regionAt, road, runOf, townAt, urban, water, worn } from './world.js';
+import { ENDS, FLARES, PARKS, spanAt, WALK, blankAt, pavedAt, sideAt, CELL, CHUNK, DROP, N, RAIL, RAILS, RISE, SIDES, BAY, SKIRT, STEP, bayAt, chunkKey, columns, corner, halfWidth, lush, narrow, noise, objects, openAt, point, poleAt, project, regionAt, road, runOf, townAt, urban, water, worn } from './world.js';
 
 const mix = (a, b, t) => a + (b - a) * t, blend = (a, b, t) => a.map((v, i) => mix(v, b[i], t)), clamp01 = v => Math.max(0, Math.min(1, v));
 const SUN = [-0.5, 0.74, 0.45];
 
 // ---------- Land ----------
 const CROPS = [[0.62, 0.6, 0.3], [0.42, 0.52, 0.24], [0.74, 0.64, 0.36], [0.5, 0.38, 0.25], [0.36, 0.47, 0.22]];
-const LAVENDER = [0.52, 0.42, 0.68], ROSE = [0.78, 0.5, 0.56], POPPY = [0.84, 0.78, 0.86], LILAC = [0.7, 0.56, 0.74], WHEAT = [[0.84, 0.72, 0.38], [0.78, 0.65, 0.34], [0.4, 0.54, 0.24], [0.86, 0.76, 0.46], [0.6, 0.47, 0.32]], WATER = [0.24, 0.44, 0.56], TRAVERTINE = [0.95, 0.96, 0.95];
+const SUNFLOWER = [0.93, 0.76, 0.2], LAVENDER = [0.52, 0.42, 0.68], ROSE = [0.78, 0.5, 0.56], POPPY = [0.84, 0.78, 0.86], LILAC = [0.7, 0.56, 0.74], WHEAT = [[0.84, 0.72, 0.38], [0.78, 0.65, 0.34], [0.4, 0.54, 0.24], [0.86, 0.76, 0.46], [0.6, 0.47, 0.32]], WATER = [0.24, 0.44, 0.56], TRAVERTINE = [0.95, 0.96, 0.95];
 const SCRUB = [0.52, 0.52, 0.32], STEPPE = [0.72, 0.64, 0.4], ROCK = [0.6, 0.56, 0.5], PINE = [0.27, 0.36, 0.21], SNOW = [0.93, 0.95, 0.98], EARTH = [0.64, 0.52, 0.38];
 
 // Between the houses: worn paving, trodden earth and a garden here and there
@@ -31,7 +31,7 @@ function landColour(x, y, z, steep) {
   // Patchwork of fields on level ground
   if (steep < 0.16 && up < 1050) {
     const u = x * 0.93 + z * 0.37, v = z * 0.93 - x * 0.37, k = Math.abs(Math.floor(u / 58) * 7 + Math.floor(v / 37) * 13);
-    if (noise(x / 210 + 7, z / 210) > -0.35) { const region = regionAt(x, z), n = k % 5; c = blend(region === 'rose' && n < 3 ? (n ? LAVENDER : ROSE) : region === 'poppy' && n % 3 === 0 ? (n ? LILAC : POPPY) : (region === 'wheat' ? WHEAT : CROPS)[n], c, 0.2); }
+    if (noise(x / 210 + 7, z / 210) > -0.35) { const region = regionAt(x, z), n = k % 5; c = blend(region === 'rose' && n < 3 ? (n ? LAVENDER : ROSE) : region === 'sunflower' && n < 3 ? (n < 2 ? SUNFLOWER : WHEAT[n]) : region === 'poppy' && n % 3 === 0 ? (n ? LILAC : POPPY) : (region === 'wheat' ? WHEAT : CROPS)[n], c, 0.2); }
   }
   c = blend(c, [0.33, 0.45, 0.22], lush(x, z) * 0.6);
   if (up > 1000) c = blend(c, PINE, clamp01((up - 1000) / 300) * clamp01(noise(x / 120, z / 120) + 0.7));
@@ -79,10 +79,16 @@ export function roadPiece(k) {
       const p = [at(i, a0, y0), at(i, a1, y1), at(i + 1, b1, y1), at(i + 1, b0, y0)], uv = [[a0 / 4, v0], [a1 / 4, v0], [b1 / 4, v0 + 1], [b0 / 4, v0 + 1]];
       for (const q of [0, 1, 2, 0, 2, 3]) b.push(...p[q], ...uv[q], t, ...c, 1);
     };
+    const deck = spanAt(s);
+    if (deck) { // the underside, and a girder along each edge
+      const u = wa + SKIRT + 0.3, v = wb + SKIRT + 0.3, steel = [0.62, 0.65, 0.68];
+      quad(b, [at(i, -u, -1.5), at(i, u, -1.5), at(i + 1, v, -1.5), at(i + 1, -v, -1.5)], T.WHITE, [0.36, 0.38, 0.4]);
+      for (const e of [-1, 1]) { quad(b, [at(i, e * u, -1.5), at(i + 1, e * v, -1.5), at(i + 1, e * v, 0.25), at(i, e * u, 0.25)], T.WHITE, steel); for (const y of [0.7, 1.15]) quad(b, [at(i, e * u, y), at(i + 1, e * v, y), at(i + 1, e * v, y + 0.07), at(i, e * u, y + 0.07)], T.WHITE, steel); const p = at(i, e * u); box(b, p[0] - 0.05, p[1] + 0.1, p[2] - 0.05, p[0] + 0.05, p[1] + 1.2, p[2] + 0.05, steel); }
+    }
     for (const e of [-1, 1]) {
       const col = (n, t, c) => { if (A[n] - A[n - 1] > 0.01 || B[n] - B[n - 1] > 0.01) strip(e * A[n - 1], e * A[n], e * B[n - 1], e * B[n], t, c); };
       if (A[0] > 0.4 && openAt(s)) strip(0, e * A[0], 0, e * B[0], T.ASPHALT, tone);
-      else if (A[0] > 0.4) { strip(0, e * (A[0] - 0.22), 0, e * (B[0] - 0.22), T.SOIL, VERGE, 0.2, 0.13); strip(e * (A[0] - 0.22), e * A[0], e * (B[0] - 0.22), e * B[0], T.STONE, KERB, 0.13, 0.13); strip(e * A[0], e * A[0], e * B[0], e * B[0], T.STONE, KERB.map(v => v * 0.8), 0.13, 0); } else col(0, tile, tone);
+      else if (A[0] > 0.4) { strip(0, e * (A[0] - 0.22), 0, e * (B[0] - 0.22), deck ? T.STONE : T.SOIL, deck ? KERB : VERGE, 0.2, 0.13); strip(e * (A[0] - 0.22), e * A[0], e * (B[0] - 0.22), e * B[0], T.STONE, KERB, 0.13, 0.13); strip(e * A[0], e * A[0], e * B[0], e * B[0], T.STONE, KERB.map(v => v * 0.8), 0.13, 0); } else col(0, tile, tone);
       col(1, tile, tone);
       const open = !thin && openAt(s); col(2, thin && !dash || open ? tile : T.PAINT, open ? tone : thin ? dash ? WHITE : tone : YELLOW.map((v, q) => mix(v, 1, bad ? 0.2 : q * 0)));
       col(3, tile, tone); col(4, dash ? T.PAINT : tile, dash ? WHITE : tone); col(5, tile, tone);
@@ -94,7 +100,7 @@ export function roadPiece(k) {
         if (!bayAt(s - STEP, e) || !bayAt(s + STEP, e)) { const j = bayAt(s - STEP, e) ? i + 1 : i, w = halfWidth(j * STEP); quad(b, [at(j, e * w, -0.45), at(j, e * (w + BAY), -0.45), at(j, e * (w + BAY)), at(j, e * w)], T.STONE, KERB); }
       } else if (pavedAt(s + 1, e)) {
         const L = KERB_HIGH, paves = (a, c, y0, y1, t, tint) => strip(e * (wa + a), e * (wa + c), e * (wb + a), e * (wb + c), t, tint, y0, y1);
-        paves(0, 0, 0, L, T.STONE, KERB.map(v => v * 0.82)); paves(0, 0.22, L, L, T.STONE, KERB); paves(SKIRT, SKIRT + 0.3, L, -0.6, T.SOIL, [0.5, 0.48, 0.44]);
+        paves(0, 0, 0, L, T.STONE, KERB.map(v => v * 0.82)); paves(0, 0.22, L, L, T.STONE, KERB); paves(SKIRT, SKIRT + 0.3, L, deck ? L : -0.6, deck ? T.WHITE : T.SOIL, [0.5, 0.48, 0.44]);
         walk(b, at(i, e * (wa + 0.22), L), at(i, e * (wa + SKIRT), L), at(i + 1, e * (wb + SKIRT), L), at(i + 1, e * (wb + 0.22), L), i * STEP);
       } else strip(e * wa, e * (wa + SKIRT), e * wb, e * (wb + SKIRT), T.SOIL, townAt(s) ? [0.66, 0.64, 0.6] : [0.66, 0.57, 0.42], 0, -DROP);
     }
@@ -245,6 +251,8 @@ function turned(b, o, rings, n, tile, c, ox = 0, oz = 0) {
   const at = local(o), p = ([r, y], k) => at(ox + Math.cos(k / n * 6.2832) * r, y, oz + Math.sin(k / n * 6.2832) * r);
   for (let i = 1; i < rings.length; i++) for (let k = 0; k < n; k++) face(b, [p(rings[i - 1], k + 1), p(rings[i - 1], k), p(rings[i], k), p(rings[i], k + 1)], tile, c, 1, 1);
 }
+// Heights and colours of a bridge: the deck at its middle, the tops of the towers, half the way between them
+function bridgeOf(q) { const mid = (q.from + q.to) / 2, small = q.kind === 'bosphorus'; return { mid, half: small ? 54 : 101, deck: point(mid, 0).y, top: small ? 55 : 88, colour: small ? [0.66, 0.68, 0.7] : [0.78, 0.13, 0.12] }; }
 const SINK = 2.5;  // foundations reach down where the ground falls away
 
 function orchard(b, o, fruit) { const k = o.size; turned(b, o, [[0.17 * k, -1], [0.14 * k, 1.3 * k]], 4, T.BARK, [0.48, 0.38, 0.3]); turned(b, o, [[0.7 * k, 1 * k], [1.7 * k, 1.9 * k], [1.5 * k, 2.9 * k], [0, 3.7 * k]], 6, T.LEAF, [0.34, 0.52, 0.22]); for (let i = 0; i < 5; i++) { const a = i * 1.26 + o.h; block(b, o, 0.22, 0.22, (1.7 + i % 3 * 0.4) * k, (1.7 + i % 3 * 0.4) * k + 0.22, T.WHITE, fruit, 4, 4, Math.cos(a) * 1.62 * k, Math.sin(a) * 1.62 * k); } }
@@ -577,13 +585,55 @@ const THINGS = {
     block(b, o, 5.4, 5.4, 1, 14, T.STONE, wall, 3, 3, -7, 0); block(b, o, 6.6, 6.6, 14, 14.8, T.STONE, wall, 3, 3, -7, 0); turned(b, o, [[2.3, 14.8], [2.3, 18]], 8, T.STONE, wall, -7, 0);
     turned(b, o, [[2.8, 18], [2.2, 19.4], [0.8, 20.6], [0.4, 22], [0, 24]], 8, T.WHITE, roof, -7, 0); turned(b, o, [[0.1, 24], [0.08, 29]], 4, T.WHITE, [0.9, 0.9, 0.9], -7, 0);
   },
-  // The bridge over the Bosphorus: two towers, the deck, and cables that hang from one shore to the other
-  bosphorus(b, o) {
-    const steel = [0.66, 0.68, 0.7], at = local(o), deck = 21, top = 54;
-    block(b, o, 220, 7, deck - 1, deck, T.WHITE, steel, 20, 4); quad(b, [at(-110, deck, 3.5), at(110, deck, 3.5), at(110, deck, -3.5), at(-110, deck, -3.5)], T.WHITE, [0.27, 0.27, 0.29], 20, 1); quad(b, [at(-110, deck - 1, -3.5), at(110, deck - 1, -3.5), at(110, deck - 1, 3.5), at(-110, deck - 1, 3.5)], T.WHITE, steel.map(v => v * 0.6), 20, 1);
-    for (const u of [-54, 54]) { for (const v of [-4.2, 4.2]) block(b, o, 1.6, 1.4, -6, top, T.WHITE, steel, 6, 6, u, v); for (const y of [17, 36, 51]) block(b, o, 1.4, 8, y, y + 2, T.WHITE, steel, 6, 6, u, 0); }
-    const hang = u => (Math.abs(u) <= 54 ? deck + 2 + (top - deck - 2) * (u / 54) ** 2 : top - (top - deck) * (Math.abs(u) - 54) / 56);
-    for (const v of [-4.2, 4.2]) for (let u = -110; u < 110; u += 4) { const y0 = hang(u), y1 = hang(u + 4); for (const [p, q] of [[u, u + 4], [u + 4, u]]) { const a = p < q ? y0 : y1, c = p < q ? y1 : y0; quad(b, [at(p, a - 0.25, v), at(q, c - 0.25, v), at(q, c + 0.25, v), at(p, a + 0.25, v)], T.WHITE, steel, 1, 1); } if (Math.abs(u) < 54) block(b, o, 0.14, 0.14, deck, y0, T.WHITE, steel, 6, 9, u, v); }
+  // The bridges over the sea: a tower across the road, and a length of the two cables with what hangs from them
+  pylon(b, o) {
+    const { top, colour } = bridgeOf(o.span), i = Math.round(o.s / STEP), p = road[i], deck = p.y, w = halfWidth(o.s) + SKIRT + 2, q = { x: p.x, y: 0, z: p.z, h: Math.atan2(p.dz, p.dx) }, wide = o.span.kind === 'bosphorus' ? 2 : 3, y0 = -6;
+    for (const e of [-1, 1]) { block(b, q, wide + 1, wide, y0, deck, T.WHITE, colour, 6, 6, 0, e * w); block(b, q, wide, wide * 0.8, deck, top, T.WHITE, colour, 6, 6, 0, e * w); block(b, q, wide + 5, wide + 4, y0, 1, T.STONE, [0.72, 0.7, 0.66], 4, 4, 0, e * w); block(b, q, 0.5, 0.5, top, top + 0.9, T.GLOW, [1, 0.2, 0.12], 4, 4, 0, e * w); }
+    for (const y of [deck - 4, deck + (top - deck) * 0.45, top - 3]) { const at = block(b, q, wide * 0.8, w * 2, y, y + 2.2, T.WHITE, colour, 6, 6); for (const v of [y, y + 2.2]) quad(b, [at(-wide * 0.4, v, w), at(wide * 0.4, v, w), at(wide * 0.4, v, -w), at(-wide * 0.4, v, -w)], T.WHITE, colour.map(c => c * (v > y ? 1 : 0.6))); }
+  },
+  cable(b, o, far) {
+    const { mid, half, deck, top } = bridgeOf(o.span), steel = [0.72, 0.73, 0.75], r = far ? 0.45 : 0.22;
+    const hang = s => { const u = Math.abs(s - mid), y = point(s, 0).y; if (u <= half) return deck + 2 + (top - deck - 2) * (u / half) ** 2; const t = (u - half) / ((o.span.to - o.span.from) / 2 - half); return mix(top, y + 0.5, Math.min(1, t)); };
+    for (const e of [-1, 1]) for (let s = o.s; s < Math.min(o.s + 40, o.span.to); s += 8) {
+      const s1 = Math.min(s + 8, o.span.to), on = (v, d = 0) => { const p = point(v, e * (halfWidth(v) + SKIRT + 1 + d)); return [p.x, hang(v), p.z]; }, up = (p, y) => [p[0], p[1] + y, p[2]], p = on(s), q = on(s1);
+      quad(b, [up(p, -r), up(q, -r), up(q, r), up(p, r)], T.WHITE, steel); quad(b, [up(on(s, -r), 0), up(on(s1, -r), 0), up(on(s1, r), 0), up(on(s, r), 0)], T.WHITE, steel.map(c => c * 1.15));
+      const foot = point(s, e * (halfWidth(s) + SKIRT + 0.6)); if (!far && p[1] - foot.y > 1.2) for (const k of [[0.06, 0], [0, 0.06]]) quad(b, [[foot.x - k[0], foot.y, foot.z - k[1]], [foot.x + k[0], foot.y, foot.z + k[1]], [p[0] + k[0], p[1], p[2] + k[1]], [p[0] - k[0], p[1], p[2] - k[1]]], T.WHITE, steel);
+    }
+  },
+  // Edirne: the Selimiye, one great dome between four slender minarets
+  selimiye(b, o) {
+    const stone = [0.9, 0.84, 0.7], lead = [0.54, 0.59, 0.63], at = block(b, o, 34, 30, -SINK, 11, T.STONE, stone, 4, 4, 0, -2);
+    quad(b, [at(-17, 11, 13), at(17, 11, 13), at(17, 11, -17), at(-17, 11, -17)], T.WHITE, lead.map(v => v * 0.85), 6, 5);
+    turned(b, o, [[14, 11], [13.4, 17]], 8, T.STONE, stone, 0, -2); turned(b, o, [[14, 17], [12.4, 17.6]], 8, T.WHITE, lead, 0, -2); turned(b, o, [[11.6, 17], [11.6, 20.5]], 16, T.STONE, stone.map(v => v * 1.04), 0, -2);
+    turned(b, o, [[12, 20.5], [11.4, 24], [9.4, 27.6], [6.2, 30.2], [2.6, 31.6], [0, 31.9]], 18, T.WHITE, lead, 0, -2); turned(b, o, [[0.2, 31.8], [0.45, 33], [0.1, 35]], 6, T.WHITE, [0.95, 0.8, 0.3], 0, -2);
+    for (let k = 0; k < 8; k++) { const a = (k + 0.5) / 8 * 6.2832; turned(b, o, [[1.3, 11], [1.3, 21], [0, 24]], 8, T.STONE, stone, Math.cos(a) * 13.4, Math.sin(a) * 13.4 - 2); }
+    for (const [u, v] of [[-13, 9], [13, 9], [-13, -13], [13, -13]]) turned(b, o, [[3.4, 11], [3.2, 12.4], [2, 14], [0, 14.8]], 10, T.WHITE, lead, u, v);
+    block(b, o, 34, 5, -SINK, 7, T.STONE, stone.map(v => v * 0.96), 4, 4, 0, 15.5); for (let k = 0; k < 5; k++) turned(b, o, [[2.9, 7], [2.5, 8.4], [0, 9.6]], 10, T.WHITE, lead, -13.6 + k * 6.8, 15.5); block(b, o, 3.4, 0.2, 0, 5, T.WHITE, [0.24, 0.18, 0.14], 3, 5, 0, 18.05);
+    for (const u of [-18.6, 18.6]) for (const v of [-17.5, 14]) { turned(b, o, [[2, -SINK], [2, 10], [1.35, 12.5], [1.25, 25], [1.9, 25.6], [1.9, 26.4], [1.2, 26.4], [1.15, 33], [1.8, 33.6], [1.8, 34.4], [1.1, 34.4], [1.05, 41], [1.7, 41.6], [1.7, 42.4], [0.95, 42.4], [0.95, 47]], 9, T.STONE, stone, u, v); turned(b, o, [[1.15, 47], [0, 54]], 9, T.WHITE, lead, u, v); }
+  },
+  // Uzunkopru: a length of the long stone bridge, its pointed arches over the meadow
+  arches(b, o) {
+    const stone = [0.8, 0.74, 0.62], at = local(o), n = 10, L = o.w / 2;
+    for (let k = 0; k <= n; k++) block(b, o, 2.4, 6, -4, 5, T.STONE, stone, 3, 3, -L + 1.2 + k * (o.w - 2.4) / n);
+    for (let k = 0; k < n; k++) for (const e of [-1, 1]) for (const [d, w, y] of [[2.3, 0.9, 2.8], [1.45, 0.9, 3.9]]) block(b, o, w, 5.8, y, 5, T.STONE, stone.map(v => v * 0.92), 3, 3, -L + 1.2 + (k + 0.5) * (o.w - 2.4) / n + e * d);
+    block(b, o, o.w, 6, 5, 6.2, T.STONE, stone, 3, 3); quad(b, [at(-L, 6.2, 3), at(L, 6.2, 3), at(L, 6.2, -3), at(-L, 6.2, -3)], T.STONE, stone.map(v => v * 0.85), 30, 2);
+    for (const v of [-2.8, 2.8]) block(b, o, o.w, 0.4, 6.2, 7, T.STONE, stone, 3, 3, 0, v);
+  },
+  // Canakkale: the wooden horse on the waterfront
+  horse(b, o) {
+    const wood = [0.42, 0.31, 0.22], pale = [0.54, 0.41, 0.29], at = local(o), slab = (pts, v, c) => { const f = pts.map(([u, y]) => at(u, y, v)), g = pts.map(([u, y]) => at(u, y, -v)); face(b, f, T.BARK, c, 2, 2); face(b, [...g].reverse(), T.BARK, c, 2, 2); pts.forEach((_, i) => { const j = (i + 1) % pts.length; face(b, [g[i], g[j], f[j], f[i]], T.BARK, c.map(q => q * 0.85), 1, 1); }); };
+    block(b, o, 12, 6, -SINK, 0.6, T.STONE, [0.78, 0.75, 0.7], 4, 4); quad(b, [at(-6, 0.6, 3), at(6, 0.6, 3), at(6, 0.6, -3), at(-6, 0.6, -3)], T.STONE, [0.82, 0.79, 0.73], 4, 2);
+    for (const u of [-2.9, 2.7]) for (const v of [-1.1, 1.1]) { block(b, o, 0.9, 0.7, 0.6, 5.6, T.BARK, wood, 2, 2, u, v); block(b, o, 1.3, 0.9, 0.6, 1.1, T.BARK, pale, 2, 2, u + 0.1, v); }
+    slab([[-3.7, 5.2], [3.3, 5.2], [3.7, 8.4], [-3.5, 8]], 1.6, pale); slab([[2, 7.6], [3.7, 7], [5.3, 11.4], [3.6, 12]], 0.9, wood); slab([[3.5, 11], [6.7, 9.9], [6.9, 11], [4.4, 12.9]], 0.75, pale); slab([[4, 12.5], [4.6, 12.5], [4.3, 13.6], [4.1, 13.6]], 0.5, wood); slab([[1.6, 8.2], [3.4, 12.6], [3.9, 12.3], [2.4, 8.2]], 0.25, [0.3, 0.2, 0.14]); slab([[-4.7, 4.4], [-4.1, 4.2], [-3.3, 7.8], [-3.7, 8]], 0.3, [0.3, 0.2, 0.14]);
+  },
+  // The Martyrs' Memorial: four square pillars under one heavy slab, on a stepped terrace
+  abide(b, o) {
+    const stone = [0.86, 0.8, 0.69], top = (w, y0, y1, c) => { const at = block(b, o, w, w, y0, y1, T.STONE, c, 4, 4); for (const y of [y0, y1]) quad(b, [at(-w / 2, y, w / 2), at(w / 2, y, w / 2), at(w / 2, y, -w / 2), at(-w / 2, y, -w / 2)], T.STONE, c.map(v => v * (y === y0 ? 0.6 : 1)), w / 4, w / 4); };
+    top(30, -SINK, 0.5, stone.map(v => v * 0.95)); top(27, 0.45, 1, stone); top(24, 0.95, 1.5, stone.map(v => v * 1.04));
+    for (const u of [-7.6, 7.6]) for (const v of [-7.6, 7.6]) { block(b, o, 4.2, 4.2, 1.5, 28, T.STONE, stone, 3, 3, u, v); block(b, o, 4.4, 2.4, 4, 8, T.STONE, stone.map(q => q * 0.86), 3, 3, u, v); }
+    top(19.6, 28, 33, stone);
+    for (const k of [[-13, 17], [13, 17]]) turned(b, o, [[0.12, 0], [0.08, 13]], 6, T.WHITE, [0.9, 0.9, 0.9], ...k);
+    const at = local(o); for (const u of [-13, 13]) for (const e of [1, -1]) quad(b, e > 0 ? [at(u, 10, 17), at(u + 4, 10, 17), at(u + 4, 12.7, 17), at(u, 12.7, 17)] : [at(u + 4, 10, 17), at(u, 10, 17), at(u, 12.7, 17), at(u + 4, 12.7, 17)], T.CLOTH, [0.84, 0.06, 0.09]);
   },
   // Balikesir: the clock tower, five storeys that get narrower
   clock(b, o) {
@@ -709,6 +759,8 @@ const THINGS = {
   },
   // A trellis of grapes, one length of a row
   vine(b, o) { const at = local(o), k = o.size; for (const u of [-4, 0, 4]) block(b, o, 0.1, 0.1, -0.8, 1.6, T.BARK, [0.5, 0.4, 0.3], 4, 4, u); block(b, o, 11, 0.7 * k, 0.7, 1.7, T.LEAF, [0.42, 0.58, 0.24], 2, 1); quad(b, [at(-5.5, 1.7, 0.35 * k), at(5.5, 1.7, 0.35 * k), at(5.5, 1.7, -0.35 * k), at(-5.5, 1.7, -0.35 * k)], T.LEAF, [0.48, 0.64, 0.28], 5, 1); },
+  // A row of sunflowers, heads to the south
+  sunflower(b, o) { const at = local(o), k = o.size; block(b, o, 11, 0.9 * k, 0, 1.35 * k, T.LEAF, [0.36, 0.5, 0.2], 1.5, 1.4); for (const v of [-0.3, 0.3]) quad(b, [at(-5.5, 1.1 * k, v + 0.25), at(5.5, 1.1 * k, v + 0.25), at(5.5, 1.75 * k, v), at(-5.5, 1.75 * k, v)], T.LEAF, [1.25, 0.92, 0.14], 7, 1); quad(b, [at(-5.5, 1.5 * k, 0.45 * k), at(5.5, 1.5 * k, 0.45 * k), at(5.5, 1.5 * k, -0.45 * k), at(-5.5, 1.5 * k, -0.45 * k)], T.LEAF, [1.1, 0.84, 0.16], 7, 1); },
   bush(b, o) { const k = o.size; turned(b, o, [[0.7 * k, -0.3], [1 * k, 0.5 * k], [0, 1.3 * k]], 5, T.LEAF, [0.46, 0.5, 0.28]); },
 };
 export { chunkKey };

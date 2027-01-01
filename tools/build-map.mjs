@@ -18,6 +18,7 @@ const VIA = [[27.1290, 38.4060], [27.1330, 38.3000], [27.3500, 38.1800], [27.372
 const EAST = [[30.5537, 37.7648], [30.8480, 37.8740]];
 // Roads that leave another one and come back to it or to a third. on: number of that road, or of both; forks: where, and on which side of it, going its way;
 // ways: a wider area of mapped roads that this one needs. Without a second fork a road simply ends; skip: from the first of these points straight to the next, instead of round the ramps of an interchange or hairpins too tight for this scale;
+// bridges: where the road leaves the ground to cross the sea, rise: how far its middle stands above the line from end to end, in metres of the game; shore: where the bridge itself ends, if the land is reached sooner;
 // wrong: numbers to put right, such as that of a street into a town that the road itself passes by; bare: it begins as a village road without a number, and shows none
 const BRANCHES = [
   // Burdur, Celtikci, Aglasun: from Keciborlu to Isparta
@@ -66,13 +67,27 @@ const BRANCHES = [
   { file: 'route-karacabey.json', via: [[27.977, 40.35], [28.35498, 40.18527], [28.46068, 40.22803], [28.74014, 40.21436], [28.88096, 40.21625], [28.95284, 40.21269], [29.04879, 40.19766], [29.061, 40.1885]], on: [21, 20], forks: [[28.0560, 40.2650, 1], [29.0610, 40.1980, -1]] },
   // Duzce, Bolu, Gerede, Kizilcahamam: from Izmit over the old pass of Bolu to Ankara
   { file: 'route-bolu.json', via: [[29.941, 40.7632], [29.98828, 40.75842], [30.19927, 40.73244], [30.42207, 40.73942], [30.62465, 40.7695], [30.85047, 40.82948], [31.15296, 40.84791], [31.23411, 40.80483], [31.37326, 40.75392], [31.45575, 40.72023], [31.5998, 40.732], [31.84484, 40.74233], [32.18, 40.7985], [32.36, 40.66], [32.64793, 40.02327], [32.73874, 39.94508], [32.8, 39.9103]], on: [20, 16], forks: [[29.9405, 40.7500, 1], [32.7800, 39.9090, -1]], ways: ['roads-bolu.json', 'way[highway~"^(trunk|primary|secondary)$"](39.88,29.90,40.85,32.95);out tags geom;'] },
+  // Silivri, Corlu, Luleburgaz, Babaeski, Havsa: from Kadikoy over the Bosphorus to Edirne, where it ends. The bridge runs straight from shore to shore
+  { file: 'route-trakya.json', via: [[29.0345, 40.995], [29.0345, 41.0455], [28.99733, 41.06665], [28.91, 41.01604], [28.82928, 40.99276], [28.68964, 41.00092], [28.5792, 41.02002], [28.14898, 41.07619], [27.99391, 41.09538], [27.64012, 41.27059], [27.3072, 41.40324], [27.11117, 41.42723], [26.97366, 41.48952], [26.81516, 41.54598], [26.73016, 41.57778], [26.5773, 41.6583], [26.557, 41.6765]], on: 20, forks: [[29.0606, 40.9966, 1]], ways: ['roads-trakya.json', '(way[highway~"^(trunk|primary|secondary)$"](40.55,26.20,41.95,28.95);way[highway~"^(motorway|trunk|primary)$"](40.97,28.85,41.12,29.10););out tags geom;'],
+    skip: [[[29.0455, 41.0321], [29.043, 41.037], [29.027, 41.0525], [29.0227, 41.056], [29.0175, 41.0605], [29.011, 41.0645], [29.0045, 41.0669]]], bridges: [{ kind: 'bosphorus', from: [29.042, 41.038], to: [29.0278, 41.0517], rise: 3 }] },
+  // Tekirdag, Malkara, Kesan, Gelibolu, Canakkale, Ezine, Edremit: from Silivri over the Dardanelles to Balikesir. The bridge is turned a little, so that the roads on both shores lead onto it without hairpins
+  { file: 'route-tekirdag.json', via: [[28.2465, 41.0774], [27.99945, 41.02597], [27.74192, 41.01368], [27.50296, 40.9906], [27.29654, 40.93537], [26.91791, 40.88495], [26.63165, 40.87189], [26.80581, 40.55548], [26.62955, 40.39325], [26.6239, 40.3767], [26.6608, 40.3276], [26.62865, 40.29417], [26.51438, 40.19444], [26.4112, 40.148], [26.4096, 40.1126], [26.29971, 39.92399], [26.34118, 39.78959], [26.41865, 39.6044], [26.72271, 39.56579], [26.94939, 39.59632], [27.11268, 39.55603], [27.49921, 39.59548], [27.8742, 39.6525]], on: [24, 17], forks: [[28.1008, 41.0705, -1], [27.8834, 39.636, -1]], ways: ['roads-canakkale.json', '(way[highway~"^(trunk|primary|secondary)$"](39.35,25.95,40.60,28.10);way[highway~"^(motorway|tertiary)$"](40.00,26.15,40.48,26.80););out tags geom;'],
+    skip: [[[26.6239, 40.3767], [26.6236, 40.371], [26.6225, 40.3645], [26.666, 40.3158], [26.6645, 40.3128], [26.6594, 40.3083], [26.648, 40.304], [26.637, 40.3], [26.62865, 40.29417]]], bridges: [{ kind: 'dardanelles', from: [26.6234, 40.3635], to: [26.6592, 40.3234], rise: 8, shore: [26.6552, 40.3278] }] },
+  // Uzunkopru: from Havsa to Kesan
+  { file: 'route-uzunkopru.json', via: [[26.8265, 41.5415], [26.78417, 41.37908], [26.696, 41.27], [26.66348, 41.1538], [26.633, 40.87]], on: [24, 25], forks: [[26.8270, 41.5416, -1], [26.6400, 40.8752, 1]] },
+  // Kirklareli: from Babaeski to a point before Edirne
+  { file: 'route-kirklareli.json', via: [[27.0916, 41.4415], [27.16077, 41.59594], [27.2165, 41.73], [27.00646, 41.67344], [26.6602, 41.6053], [26.62, 41.63]], on: 24, forks: [[27.0918, 41.4427, 1], [26.6607, 41.6045, 1]] },
+  // Lapseki, Biga: from the bridge over the Dardanelles to Bandirma
+  { file: 'route-biga.json', via: [[26.6837, 40.3442], [26.89351, 40.3968], [27.24, 40.235], [27.41802, 40.24], [27.93, 40.342], [27.9423, 40.3408]], on: [25, 21], forks: [[26.6625, 40.3197, -1], [27.9963, 40.3308, -1]] },
+  // Eceabat, Kilitbahir: from Gelibolu down the peninsula to the Martyrs' Memorial, where it ends
+  { file: 'route-abide.json', via: [[26.63, 40.393], [26.5567, 40.345], [26.4882, 40.2722], [26.3604, 40.183], [26.2386, 40.1065], [26.219, 40.052]], on: 25, forks: [[26.6240, 40.3800, 1]], skip: [[[26.6220, 40.3826], [26.614, 40.3795], [26.602, 40.375], [26.592, 40.3665], [26.5853, 40.357], [26.5821, 40.35]]] },
 ];
 // Cities that carry the name of their province on the map
 const SEATS = { Kocaeli: 'İzmit', Sakarya: 'Adapazarı' };
 // Towns that are mapped as quarters of their district or as villages: name, size, where. Akseki, Fethiye and Dalaman stand at their turnings, some hundred metres from the town
 const QUARTERS = [['Ortaklar', 'town', 27.5009, 37.8847], ['Alaçatı', 'town', 26.3745, 38.2848], ['Gümüldür', 'town', 27.0183, 38.0741], ['Özdere', 'town', 27.1275, 38.0153], ['Ürkmez', 'village', 26.9571, 38.0795], ['Akseki', 'town', 31.7660, 37.0340], ['Side', 'town', 31.3892, 36.7664], ['Ilıca', 'village', 26.3607, 38.3084], ['Ildır', 'town', 26.4768, 38.3836], ['Balıklıova', 'town', 26.5832, 38.4234],
   ['Fethiye', 'town', 29.1425, 36.6544], ['Dalaman', 'town', 28.8266, 36.7793], ['Göcek', 'town', 28.9398, 36.7556], ['Kalkan', 'town', 29.414, 36.264], ['Akyaka', 'town', 28.3774, 37.0426], ['Demre', 'town', 29.9990, 36.2465]];
-const SIGHTS = { castle: [27.3678, 37.9526], efes: [27.3417, 37.9396], pamukkale: [29.1230, 37.9250], karahisar: [30.5322, 38.7556], mevlana: [32.5047, 37.8707], maiden: [29.0041, 41.0211], bosphorus: [29.0341, 41.0455] };
+const SIGHTS = { castle: [27.3678, 37.9526], efes: [27.3417, 37.9396], pamukkale: [29.1230, 37.9250], karahisar: [30.5322, 38.7556], mevlana: [32.5047, 37.8707], maiden: [29.0041, 41.0211] };
 
 const LON0 = 28.85, LAT0 = 38.05;
 const KX = 111320 * Math.cos(LAT0 * Math.PI / 180) / SCALE, KZ = 110990 / SCALE;
@@ -193,6 +208,8 @@ const settled = [...new Map([
   ...(await json('places-tuz.json', overpass('(node[place~"^(city|town|village)$"](37.82,32.35,39.35,33.40);node[place~"^(city|town|village)$"](38.68,30.55,39.50,31.75););out;'))).elements,
   ...(await json('places-marmara.json', overpass('node[place~"^(city|town|village)$"](39.60,27.80,41.12,30.65);out;'))).elements,
   ...(await json('places-bolu.json', overpass('node[place~"^(city|town|village)$"](39.95,29.90,40.90,33.00);out;'))).elements,
+  ...(await json('places-trakya.json', overpass('node[place~"^(city|town|village)$"](40.55,26.00,42.00,29.10);out;'))).elements,
+  ...(await json('places-canakkale.json', overpass('node[place~"^(city|town|village)$"](39.40,26.00,40.60,28.05);out;'))).elements,
   ...QUARTERS.map(([name, place, lon, lat]) => ({ id: name, lon, lat, tags: { name, place } })),
 ].map(e => [e.id, e])).values()];
 const cutUp = ways => ways.flatMap(y => y.geometry.slice(1).map((b, k) => ({ a: toGame([y.geometry[k].lon, y.geometry[k].lat]), b: toGame([b.lon, b.lat]), divided: y.tags.oneway === 'yes' })));
@@ -295,8 +312,8 @@ const ups = climbs(line);
 const roads = [{ first: 0, line, ups, kinds: widths(main.map(q => q.p)), numbers: changes(main.map(q => q.n)) }];
 
 // A branch meets its road at right angles, where that is level and straight
-const links = [];
-for (const { file, via, on, forks: FORKS, ways, skip, bare, wrong = {} } of BRANCHES) {
+const links = [], spans = [];
+for (const { file, via, on, forks: FORKS, ways, skip, bridges = [], bare, wrong = {} } of BRANCHES) {
   if (ways) chart(cutUp((await json(ways[0], overpass(ways[1]))).elements));
   const parents = [0, 1].map(e => roads[Array.isArray(on) ? on[e] : on]);
   const all = direct(traced([await asked(file, via)], bare)), nearest = p => all.reduce((b, q, i) => (gap(q.p, p) < gap(all[b].p, p) ? i : b), 0);
@@ -334,7 +351,17 @@ for (const { file, via, on, forks: FORKS, ways, skip, bare, wrong = {} } of BRAN
   // Single where it meets the other road
   const edge = 170 / (n * STEP), start = kinds[0][1], last = kinds.at(-1)[1];
   const mixed = [[0, 0], ...(start ? [[edge, 1]] : []), ...kinds.filter(([f], i) => i && f > edge && f < 1 - edge), ...(last && FORKS[1] ? [[1 - edge, 0]] : [])];
-  roads.push({ first, line: bent, ups: climbs(bent, mouths.map((m, e) => parents[e].ups[m.i])), kinds: mixed, numbers: changes(part.map(q => wrong[q.n] || q.n)) });
+  const ups = climbs(bent, mouths.map((m, e) => parents[e].ups[m.i]));
+  for (const { kind, from, to, rise, shore = to } of bridges) {
+    const [a, b, c] = [from, to, shore].map(toGame).map(p => bent.reduce((n, q, i) => (gap(q, p) < gap(bent[n], p) ? i : n), 0)), A = ups[a], B = ups[b];
+    for (let i = a; i <= b; i++) { const t = (i - a) / (b - a); ups[i] = A + (B - A) * t + 4 * t * (1 - t) * rise * RISE; }
+    // The crest is left alone; only the ramps are rounded where they meet the land
+    const soft = smooth(ups.map(v => [v]), 9);
+    for (const e of [a, b]) for (let i = Math.max(0, e - 40); i <= Math.min(n, e + 40); i++) { const t = Math.max(0, 1 - Math.abs(i - e) / 40); ups[i] += (soft[i][0] - ups[i]) * t * t * (3 - 2 * t); }
+    spans.push({ kind, from: (first + a) * STEP, to: (first + c) * STEP });
+    console.log('bridge', kind, (b - a) * STEP, 'm, ends at', Math.round(A), Math.round(B), 'middle', Math.round(ups[(a + b) >> 1]));
+  }
+  roads.push({ first, line: bent, ups, kinds: mixed, numbers: changes(part.map(q => wrong[q.n] || q.n)) });
   mouths.forEach((m, e) => links.push({ s: (parents[e].first + m.i) * STEP, side: m.side, end: (first + (e ? n : 0)) * STEP, out: e ? -1 : 1 }));
   console.log('mouths', file, mouths.map((m, e) => [(parents[e].first + m.i) * STEP, m.side, round(m.grade, 3)]));
 }
@@ -386,6 +413,8 @@ export const SCALE = ${SCALE}, RISE = ${RISE}, STEP = ${STEP};
 export const ROADS = JSON.parse('${JSON.stringify(roads.map(q => ({ first: q.first, pts: q.line.map(([x, z], i) => [round(x, 1), round(z, 1), round(q.ups[i], 1)]) })))}'); // read faster so than as code
 // Where one road meets another: at s of that one, on that side, with its own end at end; out is the way along it that leads off
 export const LINKS = ${JSON.stringify(links)};
+// Where a road crosses the sea on a bridge
+export const SPANS = ${JSON.stringify(spans)};
 // [from here on, 1 divided or 0 single]
 export const KINDS = ${JSON.stringify(spread('kinds'))};
 // [from here on, number of the road]

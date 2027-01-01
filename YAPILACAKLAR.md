@@ -1,6 +1,6 @@
 # Corvane: Türkiye Roads - Yapılacaklar
 
-Son güncelleme: 31 Aralık 2026, sürüm 1.7
+Son güncelleme: 1 Ocak 2027, sürüm 1.8
 
 ## Değişmeyen kararlar
 
@@ -181,3 +181,14 @@ Son güncelleme: 31 Aralık 2026, sürüm 1.7
 - [x] Bursa Ulu Cami, Kız Kulesi, Boğaz köprüsü (yalnız manzara), daha yeşil Marmara ve Bolu
 - [x] Büyüyen haritanın açılış süresi kısaltıldı
 - [ ] Yeni yolları sürerek onayla
+
+## Trakya ve Çanakkale (1.8)
+
+- [x] İstanbul - Silivri - Çorlu - Lüleburgaz - Edirne, Boğaz köprüsünün üstünden
+- [x] Silivri - Tekirdağ - Keşan - Gelibolu - Çanakkale - Ezine - Edremit - Balıkesir, Çanakkale köprüsünün üstünden
+- [x] Havsa - Uzunköprü - Keşan ve Babaeski - Kırklareli - Edirne
+- [x] Lapseki - Biga - Bandırma ve Gelibolu - Eceabat - Şehitler Abidesi
+- [x] Selimiye, Uzunköprü'nün taş köprüsü, Truva atı, Çanakkale saat kulesi, Kilitbahir kalesi, Şehitler Abidesi
+- [x] Ayçiçeği tarlaları, Trakya'da rüzgâr türbinleri
+- [x] Yol arama (`js/route.js`) hızlandı, sonuçları aynı
+- [ ] Yeni yolları ve köprüleri sürerek onayla

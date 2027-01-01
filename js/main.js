@@ -19,11 +19,11 @@ import { LEVELS, Traffic, asSeen, phase } from './traffic.js';
 import { FLEET, paintOf, plainVehicle } from './fleet.js';
 import { Life } from './life.js';
 
-export const VERSION = '1.7';
+export const VERSION = '1.8';
 const { CHUNK, JUNCTIONS, STEP, TOWNS, road } = world, SIDES = [...world.SIDES, ...world.STREETS];
 // Where a drive can begin
-const STARTS = ['İZMİR', 'SELÇUK', 'AYDIN', 'NAZİLLİ', 'DENİZLİ', 'ÇARDAK', 'DİNAR', 'KEÇİBORLU', 'ISPARTA', 'EĞİRDİR', 'BURDUR', 'ÇELTİKÇİ', 'AĞLASUN', 'SANDIKLI', 'AFYONKARAHİSAR', 'ŞUHUT', 'SENİRKENT', 'ULUBORLU', 'AKŞEHİR', 'ILGIN', 'KONYA', 'BEYŞEHİR', 'ŞARKİKARAAĞAÇ', 'GELENDOST', 'ÇUMRA', 'KARAMAN', 'BOZKIR', 'SEYDİŞEHİR', 'KUŞADASI', 'SÖKE', 'URLA', 'SEFERİHİSAR', 'ALAÇATI', 'ÇEŞME', 'AKSEKİ', 'MANAVGAT', 'SERİK', 'ANTALYA', 'BUCAK', 'ÇİNE', 'MUĞLA', 'TAVAS', 'KEMER', 'FİNİKE', 'KAŞ', 'FETHİYE', 'KÖYCEĞİZ', 'MANİSA', 'SALİHLİ', 'ALAŞEHİR', 'ACIPAYAM', 'KORKUTELİ', 'KULA', 'UŞAK', 'BANAZ', 'KÜTAHYA', 'ESKİŞEHİR', 'SİVRİHİSAR', 'POLATLI', 'ANKARA', 'AKHİSAR', 'BALIKESİR', 'DURSUNBEY', 'TAVŞANLI', 'BAYAT', 'CİHANBEYLİ', 'KULU', 'BOZÜYÜK', 'İNEGÖL', 'BURSA', 'GEMLİK', 'YALOVA', 'İZMİT', 'GEBZE', 'KADIKÖY', 'İSTANBUL', 'SUSURLUK', 'BANDIRMA', 'KARACABEY', 'ADAPAZARI', 'DÜZCE', 'BOLU', 'GEREDE', 'KIZILCAHAMAM'];
-const townOf = name => TOWNS.find(t => t.name === name), townSpot = name => world.PLACES.find(p => p.name === name);
+const STARTS = ['İZMİR', 'SELÇUK', 'AYDIN', 'NAZİLLİ', 'DENİZLİ', 'ÇARDAK', 'DİNAR', 'KEÇİBORLU', 'ISPARTA', 'EĞİRDİR', 'BURDUR', 'ÇELTİKÇİ', 'AĞLASUN', 'SANDIKLI', 'AFYONKARAHİSAR', 'ŞUHUT', 'SENİRKENT', 'ULUBORLU', 'AKŞEHİR', 'ILGIN', 'KONYA', 'BEYŞEHİR', 'ŞARKİKARAAĞAÇ', 'GELENDOST', 'ÇUMRA', 'KARAMAN', 'BOZKIR', 'SEYDİŞEHİR', 'KUŞADASI', 'SÖKE', 'URLA', 'SEFERİHİSAR', 'ALAÇATI', 'ÇEŞME', 'AKSEKİ', 'MANAVGAT', 'SERİK', 'ANTALYA', 'BUCAK', 'ÇİNE', 'MUĞLA', 'TAVAS', 'KEMER', 'FİNİKE', 'KAŞ', 'FETHİYE', 'KÖYCEĞİZ', 'MANİSA', 'SALİHLİ', 'ALAŞEHİR', 'ACIPAYAM', 'KORKUTELİ', 'KULA', 'UŞAK', 'BANAZ', 'KÜTAHYA', 'ESKİŞEHİR', 'SİVRİHİSAR', 'POLATLI', 'ANKARA', 'AKHİSAR', 'BALIKESİR', 'DURSUNBEY', 'TAVŞANLI', 'BAYAT', 'CİHANBEYLİ', 'KULU', 'BOZÜYÜK', 'İNEGÖL', 'BURSA', 'GEMLİK', 'YALOVA', 'İZMİT', 'GEBZE', 'KADIKÖY', 'İSTANBUL', 'SUSURLUK', 'BANDIRMA', 'KARACABEY', 'ADAPAZARI', 'DÜZCE', 'BOLU', 'GEREDE', 'KIZILCAHAMAM', 'SİLİVRİ', 'ÇORLU', 'LÜLEBURGAZ', 'BABAESKİ', 'KIRKLARELİ', 'EDİRNE', 'UZUNKÖPRÜ', 'TEKİRDAĞ', 'MALKARA', 'KEŞAN', 'GELİBOLU', 'ECEABAT', 'LAPSEKİ', 'ÇANAKKALE', 'EZİNE', 'AYVACIK', 'EDREMİT', 'BİGA'];
+const townOf = name => TOWNS.find(t => t.name === name && t.size > 1), townSpot = name => world.PLACES.find(p => p.name === name && p.size > 1);
 const FOV = 0.95, HEAD = -0.12, CHASE = 0, COCKPIT = 1, HOOD = 2;
 const SAVE = 'corvane-turkiye';
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => Math.max(a, Math.min(b, v));

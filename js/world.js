@@ -1,10 +1,10 @@
 // The land and the road through it: heights, surfaces, what stands beside the road and what a car can hit.
 // x runs east, z runs south, s is the distance along a road, lat the distance to the right of its middle.
 // Every road has its own stretch of s with a wide empty gap before the next, so s alone says which road is meant.
-import { KINDS, LAND, LINKS, NUMBERS, PLACES, RISE, ROADS, SCALE, SIGHTS, STEP, VILLAGES } from './mapdata.js';
+import { KINDS, LAND, LINKS, NUMBERS, PLACES, RISE, ROADS, SCALE, SIGHTS, SPANS, STEP, VILLAGES } from './mapdata.js';
 import { makeRng } from './rng.js';
 
-export { PLACES, RISE, SCALE, STEP };
+export { PLACES, RISE, SCALE, SPANS, STEP };
 export const LAND_CELL = LAND.cell;
 const hypot = (a, b) => Math.sqrt(a * a + b * b); // Math.hypot takes several times as long
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -76,9 +76,13 @@ export function apart(a, b) {
 }
 // Road points closer than r to any of these places
 const within = (list, r) => { const near = new Uint8Array(N); for (const s of list) for (let i = Math.max(0, Math.floor((s - r) / STEP)); i <= (s + r) / STEP; i++) if (Math.abs(s - i * STEP) < r) near[i] = 1; return near; };
+// On a bridge over the sea
+const SPANNED = new Uint8Array(N);
+for (const q of SPANS) SPANNED.fill(1, q.from / STEP, q.to / STEP);
+export const spanAt = s => !!SPANNED[Math.floor(s / STEP)];
 // Stretches of broken tarmac, out in the country
 const JOINED = within(LINKS.flatMap(l => [l.s, l.end]), 60);
-const BAD = road.map((_, i) => !townAt(i * STEP) && !JOINED[i] && (THIN[i] > 0.9 || hash(Math.floor(i / 70), 77) > 0.87));
+const BAD = road.map((_, i) => !SPANNED[i] && !townAt(i * STEP) && !JOINED[i] && (THIN[i] > 0.9 || hash(Math.floor(i / 70), 77) > 0.87));
 export const worn = s => BAD[place(s)[0]];
 
 // Edges of one side of the road, from the middle outwards: verge, inner line, lane, dashes, lane, outer line, shoulder
@@ -190,11 +194,12 @@ export const bayAt = (s, side) => baysNear(s).find(b => b.side === side && s >= 
 {
   const FUEL = ['ÇINAR PETROL', 'DEFNE PETROL', 'ÜÇ İNCİR PETROL', 'EGE YILDIZI PETROL'], REST = ['MENDERES DİNLENME TESİSİ', 'YÖRÜK DİNLENME TESİSİ', 'GÖL DİNLENME TESİSİ', 'GÜL DİNLENME TESİSİ'], HIGHLAND = ['HAŞHAŞ DİNLENME TESİSİ', 'SUCUK LOKUM KONAĞI', 'KALE DİNLENME TESİSİ'], PLAIN = ['OVA DİNLENME TESİSİ', 'ETLİEKMEK KONAĞI', 'BEYŞEHİR DİNLENME TESİSİ'], TAURUS = ['TOROS DİNLENME TESİSİ', 'ELMA BAHÇESİ DİNLENME TESİSİ', 'HÖYÜK DİNLENME TESİSİ'], COAST = ['EGE DİNLENME TESİSİ', 'ZEYTİNLİK DİNLENME TESİSİ', 'İMBAT DİNLENME TESİSİ'], SHORE = ['PORTAKAL DİNLENME TESİSİ', 'AKDENİZ DİNLENME TESİSİ', 'ÇAM GÖLGESİ DİNLENME TESİSİ'], HONEY = ['ÇAM BALI DİNLENME TESİSİ', 'YAYLA DİNLENME TESİSİ', 'ZEYBEK DİNLENME TESİSİ'], VINEYARD = ['BAĞ EVİ DİNLENME TESİSİ', 'ÜZÜM KONAĞI', 'GEDİZ DİNLENME TESİSİ'];
   const NEWER = [['YAYLA DİNLENME TESİSİ', 'ELMA BAHÇESİ DİNLENME TESİSİ', 'YÖRÜK DİNLENME TESİSİ'], HIGHLAND, ['ÇİNİ KONAĞI', 'BOZKIR DİNLENME TESİSİ', 'BAŞAK DİNLENME TESİSİ'], ['HÖŞMERİM KONAĞI', 'ÇAMLIK DİNLENME TESİSİ', 'ZEYTİNLİK DİNLENME TESİSİ'], ['MERMER DİNLENME TESİSİ', 'KAYMAK KONAĞI', 'KİLİM DİNLENME TESİSİ'], ['TUZ GÖLÜ DİNLENME TESİSİ', 'BOZKIR DİNLENME TESİSİ', 'KULU DİNLENME TESİSİ'],
-    ['KESTANE ŞEKERİ KONAĞI', 'KÖRFEZ DİNLENME TESİSİ', 'PİŞMANİYE KONAĞI'], ['SUSURLUK AYRANI KONAĞI', 'MARMARA DİNLENME TESİSİ', 'KUŞ CENNETİ DİNLENME TESİSİ'], ['MANYAS DİNLENME TESİSİ', 'ULUABAT DİNLENME TESİSİ', 'OVA DİNLENME TESİSİ'], ['BOLU DAĞI DİNLENME TESİSİ', 'ABANT DİNLENME TESİSİ', 'ÇAM KOKUSU DİNLENME TESİSİ']]; // from road 14 on
+    ['KESTANE ŞEKERİ KONAĞI', 'KÖRFEZ DİNLENME TESİSİ', 'PİŞMANİYE KONAĞI'], ['SUSURLUK AYRANI KONAĞI', 'MARMARA DİNLENME TESİSİ', 'KUŞ CENNETİ DİNLENME TESİSİ'], ['MANYAS DİNLENME TESİSİ', 'ULUABAT DİNLENME TESİSİ', 'OVA DİNLENME TESİSİ'], ['BOLU DAĞI DİNLENME TESİSİ', 'ABANT DİNLENME TESİSİ', 'ÇAM KOKUSU DİNLENME TESİSİ'],
+    ['AYÇİÇEĞİ DİNLENME TESİSİ', 'TRAKYA DİNLENME TESİSİ', 'BADEM EZMESİ KONAĞI'], ['BOĞAZ RÜZGÂRI DİNLENME TESİSİ', 'PEYNİR HELVASI KONAĞI', 'KAZ DAĞI DİNLENME TESİSİ'], ['ERGENE DİNLENME TESİSİ', 'PİRİNÇ TARLASI DİNLENME TESİSİ', 'AYÇİÇEĞİ DİNLENME TESİSİ'], ['ISTRANCA DİNLENME TESİSİ', 'HARDALİYE KONAĞI', 'TRAKYA DİNLENME TESİSİ'], ['ÇİFTLİK DİNLENME TESİSİ', 'OVA DİNLENME TESİSİ', 'MARMARA DİNLENME TESİSİ'], ['YARIMADA DİNLENME TESİSİ', 'ÇAMLIK DİNLENME TESİSİ', 'SARDALYA KONAĞI']]; // from road 14 on
   const fits = (s, side) => {
     for (let d = -90; d <= 90; d += 10) {
       const i = Math.round((s + d) / STEP), p = road[i], q = road[i + 3];
-      if (!q || townAt(s + d) || THIN[i] || Math.abs(p.grade) > 0.022 || Math.abs(p.dx * q.dz - p.dz * q.dx) > 0.05) return false;
+      if (!q || spanAt(s + d) || townAt(s + d) || THIN[i] || Math.abs(p.grade) > 0.022 || Math.abs(p.dx * q.dz - p.dz * q.dx) > 0.05) return false;
       if (VILLAGES.some(v => Math.abs(v.s - s) < 130)) return false;
       const e = point(s + d, side * 48);
       if (water(e.x, e.z) || Math.abs(natural(e.x, e.z) - p.y) > 7) return false;
@@ -210,7 +215,12 @@ export const bayAt = (s, side) => baysNear(s).find(b => b.side === side && s >= 
 
 // Land cut and filled to carry the road, before it is turned into triangles
 function carried(x, z) {
-  const all = projects(x, z), wild = natural(x, z);
+  const every = projects(x, z), all = every.filter(p => !spanAt(p.s)), y = raised(all, x, z);
+  // Under a bridge the land stays as it is, and clear of the deck
+  return every.length === all.length ? y : every.reduce((v, p) => (spanAt(p.s) ? Math.min(v, p.y - 1.6 + Math.max(0, Math.abs(p.lat) - halfWidth(p.s) - 6) * 0.4) : v), y);
+}
+function raised(all, x, z) {
+  const wild = natural(x, z);
   let free = 1, sum = 0, y = 0;
   for (const p of all) {
     const w = halfWidth(p.s), d = Math.abs(p.lat);
@@ -258,6 +268,8 @@ export const STREETS = [];                    // rows: { name, s, side, pts, hal
 export const CORNERS = [];                    // rounded corners where two streets cross
 export const GRIDS = [];                      // { town, side, cols: [{ s, half, reach }], rows: [{ off, half }], cell(i, r) }
 const ROW1 = 46, ROW2 = 92, ARM = 112;
+// Landmarks of Thrace and the Dardanelles: town, from and to beyond its limits, metres off the road, what
+const THRACE = [['EDİRNE', 150, 0, 40, { kind: 'selimiye', w: 46, d: 38 }], ['UZUNKÖPRÜ', -700, 700, 46, { kind: 'arches', w: 78, d: 6 }], ['ÇANAKKALE', 200, 0, 17, { kind: 'horse', w: 12, d: 6 }], ['ÇANAKKALE', 420, 0, 11, { kind: 'clock', w: 6, d: 6 }], ['ECEABAT', 0, 1200, 42, { kind: 'keep', w: 44, d: 44 }]];
 // Ground kept free for the landmarks that are put up further down
 const RESERVED = [];
 const nearMevlana = () => {
@@ -273,7 +285,7 @@ function room(from, to, out, w, d, test = () => true) {
   const r = hypot(w, d) / 2;
   for (let s = from; s < to; s += 12) for (const k of [1, -1]) {
     const lat = k * (halfWidth(s) + out), p = point(s, lat);
-    if (bayAt(s, k) || forkNear(s, 90) || Math.abs(natural(p.x, p.z) - point(s, 0).y) >= 9 || water(p.x, p.z)) continue;
+    if (bayAt(s, k) || spanAt(s) || forkNear(s, 90) || Math.abs(natural(p.x, p.z) - point(s, 0).y) >= 9 || water(p.x, p.z)) continue;
     const q = project(p.x, p.z), v = sideAt(p.x, p.z);
     if (q && Math.abs(q.lat) < halfWidth(q.s) + r + 3 || v && v.d < v.half + r + 1 || !test(p, r)) continue;
     return { s, k, p, r };
@@ -282,7 +294,7 @@ function room(from, to, out, w, d, test = () => true) {
 {
   const t = name => TOWNS.find(q => q.name === name), c = closest(...SIGHTS.castle).s, k = nearCastle(), m = nearMevlana();
   keepFree(c, 74, 40); keepFree(townAt(c).to + 45, 46, 26); keepFree(k.s, k.side * 58, 46); keepFree(m.s, m.side * 60, 34); keepFree(m.s, m.side * 28, 26);
-  for (const [name, a, b, out, w, d] of [['KARAMAN', 50, 0, 42, 44, 44], ['ÇEŞME', 40, 0, 42, 44, 44], ['SİDE', 20, 200, 34, 22, 14], ['MANİSA', 60, 0, 26, 30, 24], ['FETHİYE', 0, 400, 34, 42, 12], ['DEMRE', -300, 400, 34, 42, 12], ['KAŞ', 0, 0, 10, 4, 3], ['KALKAN', 0, 0, 10, 4, 3], ['ANKARA', 60, 0, 44, 48, 40], ['KÜTAHYA', 200, 0, 11, 6, 6], ['BALIKESİR', 200, 0, 11, 6, 6], ['BURSA', 150, 0, 32, 40, 30]]) {
+  for (const [name, a, b, out, w, d] of [['KARAMAN', 50, 0, 42, 44, 44], ['ÇEŞME', 40, 0, 42, 44, 44], ['SİDE', 20, 200, 34, 22, 14], ['MANİSA', 60, 0, 26, 30, 24], ['FETHİYE', 0, 400, 34, 42, 12], ['DEMRE', -300, 400, 34, 42, 12], ['KAŞ', 0, 0, 10, 4, 3], ['KALKAN', 0, 0, 10, 4, 3], ['ANKARA', 60, 0, 44, 48, 40], ['KÜTAHYA', 200, 0, 11, 6, 6], ['BALIKESİR', 200, 0, 11, 6, 6], ['BURSA', 150, 0, 32, 40, 30], ...THRACE.map(([name, a, b, out, o]) => [name, a, b, out, o.w, o.d])]) {
     const q = t(name), spot = room(q.from + a, q.to + b, out, w, d);
     if (spot) RESERVED.push({ ...spot.p, r: spot.r + 3 });
   }
@@ -310,7 +322,7 @@ for (const t of TOWNS) if (t.size > 1 && t.to - t.from > 120) {
   // Room for a street of this half width here
   const clear = (s, side, off, half) => {
     const { x, y, z } = place3(s, side, off), lat = halfWidth(s) + off;
-    if (water(x, z) || Math.abs(y - carried(x, z)) > 6 || RESERVED.some(q => (q.x - x) ** 2 + (q.z - z) ** 2 < (q.r + half + WALK) ** 2)) return false;
+    if (spanAt(s) || water(x, z) || Math.abs(y - carried(x, z)) > 6 || RESERVED.some(q => (q.x - x) ** 2 + (q.z - z) ** 2 < (q.r + half + WALK) ** 2)) return false;
     if (off > 8 && projects(x, z).some(q => (runOf(q.s) === own ? Math.abs(q.lat) < Math.min(lat, 60) - 8 : Math.abs(q.lat) < halfWidth(q.s) + half + 14))) return false;
     const v = sideAt(x, z);
     return !v || v.d > v.half + half + 12;
@@ -499,7 +511,7 @@ export function terrain(x, z) {
 const KERB = 0.13;
 export const SKIRT = 3, DROP = 0.6;
 // Whether a pavement runs along this side of the main road
-export const pavedAt = (s, side) => { const t = townAt(s); return !!t && t.size > 1 && !blankAt(Math.floor(s / STEP), side); };
+export const pavedAt = (s, side) => { const t = townAt(s); return (!!t && t.size > 1 || spanAt(s)) && !blankAt(Math.floor(s / STEP), side); };
 function base(x, z) {
   const p = project(x, z);
   if (p) {
@@ -582,8 +594,10 @@ const PINES = [placeX('TAVAS') + 300, PLACES.find(p => p.name === 'YATAĞAN').z 
 const at = name => PLACES.find(p => p.name === name), NORTH = at('AKHİSAR').z + 1200, FOREST = [at('KEPSUT').x, at('TAVŞANLI').x - 600], PLATEAU = at('ESKİŞEHİR').x + 600, KULA = at('KULA'), KORKUTELI = at('KORKUTELİ');
 // Marmara and the Black Sea side: olives round the gulfs, then forest as far as Kizilcahamam. lush: how green the land is there, 0 to 1
 const BURSA = at('BURSA'), OLIVES = at('GEMLİK').x + 900, FIR = at('KIZILCAHAMAM').x + 400, BOZUYUK = at('BOZÜYÜK');
-export const lush = (x, z) => ease(BURSA.z + 3200, BURSA.z + 800, z) * (1 - ease(FIR - 1500, FIR + 500, x));
-const northern = (x, z) => (z < BURSA.z + 1500 && x < FIR ? (x < OLIVES ? 'olive' : 'pine') : z < BOZUYUK.z + 900 && x < BOZUYUK.x + 900 && x > BURSA.x ? 'pine' : z < NORTH ? (x < FOREST[0] ? 'olive' : x < FOREST[1] ? 'pine' : x < PLATEAU ? 'poppy' : 'wheat') : z < KULA.z + 600 && x > KULA.x - 1200 && x < POPPIES[0] ? 'poppy' : Math.abs(x - KORKUTELI.x) < 2500 && Math.abs(z - KORKUTELI.z) < 1200 ? 'apple' : null);
+// Thrace, the plain in Europe: sunflowers and wheat. Its green is paler
+const PLAIN = at('GELİBOLU').z - 1400, EUROPE = at('SİLİVRİ').x + 2200, thrace = (x, z) => z < PLAIN && x < EUROPE;
+export const lush = (x, z) => (1 - 0.75 * ease(PLAIN + 600, PLAIN - 600, z) * ease(EUROPE + 600, EUROPE - 600, x)) * ease(BURSA.z + 3200, BURSA.z + 800, z) * (1 - ease(FIR - 1500, FIR + 500, x));
+const northern = (x, z) => (thrace(x, z) ? 'sunflower' : z < BURSA.z + 1500 && x < FIR ? (x < OLIVES ? 'olive' : 'pine') : z < BOZUYUK.z + 900 && x < BOZUYUK.x + 900 && x > BURSA.x ? 'pine' : z < NORTH ? (x < FOREST[0] ? 'olive' : x < FOREST[1] ? 'pine' : x < PLATEAU ? 'poppy' : 'wheat') : z < KULA.z + 600 && x > KULA.x - 1200 && x < POPPIES[0] ? 'poppy' : Math.abs(x - KORKUTELI.x) < 2500 && Math.abs(z - KORKUTELI.z) < 1200 ? 'apple' : null);
 export const regionAt = (x, z = 0) => northern(x, z) || (z > ORANGES && x < ANTALYA.x - 3500 || z > ANTALYA.z + 100 && x < ANTALYA.x ? 'lycia' : z > PINES[1] && z <= ORANGES && x < PINES[0] ? 'pine' : z < GEDIZ[2] && x > GEDIZ[0] && x < GEDIZ[1] ? 'grape' : z > ORANGES ? 'orange' : x > KARAMAN.x - 1800 && z > KARAMAN.z - 700 ? 'apple' : x > BOZKIR.x - 1500 && x < GRAPES && z > BOZKIR.z - 1100 ? 'vine' : x > WHEAT ? 'wheat' : x > AKSEHIR[0] && z < AKSEHIR[1] ? 'cherry' : x > LAKES && z > POPPIES[1] ? 'steppe' : x > POPPIES[0] && z < POPPIES[1] ? 'poppy' : x > CHERRIES[0] && z < CHERRIES[1] ? (x < CHERRIES[2] ? 'cherry' : 'apple') : x > ROSES && z > SOUTH ? 'steppe' : x > APPLES ? 'apple' : x < FIGS ? 'olive' : x < COTTON ? 'fig' : x < VINES ? 'cotton' : x < STEPPE ? 'vine' : x < ROSES ? 'steppe' : 'rose');
 
 // Guard rails where the ground falls away: [first, last, side] in road points
@@ -594,7 +608,7 @@ for (const run of RUNS) for (const side of [-1, 1]) {
   let from = -1;
   for (let i = run.first; i <= run.last + 1; i++) {
     const s = i * STEP, q = i <= run.last && point(s, side * (halfWidth(s) + 30));
-    const steep = q && !townAt(s) && (!narrow(s) || run.id) && !FORKS.some(l => Math.abs(l.end - s) < 60) && !TURNS[side > 0 ? 1 : 0].has(i) && road[i].y - terrain(q.x, q.z) > 2.2;
+    const steep = q && spanAt(s) || q && !townAt(s) && (!narrow(s) || run.id) && !FORKS.some(l => Math.abs(l.end - s) < 60) && !TURNS[side > 0 ? 1 : 0].has(i) && road[i].y - terrain(q.x, q.z) > 2.2;
     if (steep && from < 0) from = i;
     if (!steep && from >= 0) { if (i - from > 8) RAILS.push([from, i - 1, side]); from = -1; }
   }
@@ -607,7 +621,7 @@ export const RAIL = 0.35;  // how far outside the shoulder the rail stands
 const railAt = (i, side) => RAILS.some(([a, b, k]) => k === side && i >= a && i <= b);
 
 // Whether a telephone pole stands at s; the wires skip the gaps
-export const poleAt = s => { const p = point(s, halfWidth(s) + 9), q = sideAt(p.x, p.z); return !townAt(s)?.city && !bayAt(s, 1) && !(q && q.d < q.half + 1) && !crossed(p.x, p.z, s, 3) && !flareWithin(p.x, p.z, 3); };
+export const poleAt = s => { const p = point(s, halfWidth(s) + 9), q = sideAt(p.x, p.z); return !spanAt(s) && !spanAt(s + 34) && !water(p.x, p.z) && !townAt(s)?.city && !bayAt(s, 1) && !(q && q.d < q.half + 1) && !crossed(p.x, p.z, s, 3) && !flareWithin(p.x, p.z, 3); };
 
 // Things standing on the land, by chunk: { kind, x, z, y, h, r, ... }; r is what a car runs into
 export const chunkKey = (x, z) => key(Math.floor(x / CHUNK), Math.floor(z / CHUNK));
@@ -642,11 +656,16 @@ const around = (x, z) => { const out = []; for (let i = -1; i <= 1; i++) for (le
     stand({ kind: 'karahisar', x: p.x, z: p.z, h: heading(e.s), w: 60, d: 60, r: 0 });
     fort = { s: e.s, side: Math.sign(e.lat || 1) };
   }
-  // Istanbul: the Maiden's Tower on its rock off Uskudar, and the bridge over the Bosphorus
+  // Istanbul: the Maiden's Tower on its rock off Uskudar
   stand({ kind: 'maiden', x: SIGHTS.maiden[0], z: SIGHTS.maiden[1], h: 0, w: 14, d: 14, r: 0 });
-  stand({ kind: 'bosphorus', x: SIGHTS.bosphorus[0], z: SIGHTS.bosphorus[1], h: 0.45, w: 7, d: 7, r: 0 });
+  // The bridges over the Bosphorus and the Dardanelles: two towers each, and the cables in lengths of 40 m. They stand beside the deck, where no car comes
+  for (const q of SPANS) {
+    const mid = (q.from + q.to) / 2, half = q.kind === 'bosphorus' ? 54 : 101;
+    for (const e of [-1, 1]) { const s = mid + e * half, p = point(s, halfWidth(s) + SKIRT + 2); stand({ kind: 'pylon', x: p.x, z: p.z, h: heading(s), w: 2, d: 2, r: 0, span: q, s }); }
+    for (let s = q.from; s < q.to; s += 40) { const p = point(s + 20, halfWidth(s) + SKIRT + 2); stand({ kind: 'cable', x: p.x, z: p.z, h: heading(s), w: 0.4, d: 0.4, r: 0, span: q, s }); }
+  }
   // Hot springs at Sandikli and a marble quarry between Afyonkarahisar and Suhut, at the first place with room
-  const roomFor = (from, to, out, o) => { for (let s = from; s < to; s += 12) for (const k of [1, -1]) { const lat = k * (halfWidth(s) + out), p = point(s, lat); if (!bayAt(s, k) && !forkNear(s, 90) && Math.abs(natural(p.x, p.z) - point(s, 0).y) < 9 && build({ ...o, x: p.x, z: p.z, h: heading(s) + k * Math.PI / 2 }, s)) { const q = standing.get(chunkKey(p.x, p.z)).at(-1); return q; } } };
+  const roomFor = (from, to, out, o) => { for (let s = from; s < to; s += 12) for (const k of [1, -1]) { const lat = k * (halfWidth(s) + out), p = point(s, lat); if (!bayAt(s, k) && !spanAt(s) && !forkNear(s, 90) && Math.abs(natural(p.x, p.z) - point(s, 0).y) < 9 && build({ ...o, x: p.x, z: p.z, h: heading(s) + k * Math.PI / 2 }, s)) { const q = standing.get(chunkKey(p.x, p.z)).at(-1); return q; } } };
   // Konya: the green dome of the Mevlana stands a little nearer to the road than in truth, with an open square before it, and a tram waits in the avenue.
   // Two roads pass it: it belongs to the one from Afyonkarahisar, and stands clear of the one to Karaman
   {
@@ -671,7 +690,7 @@ const around = (x, z) => { const out = []; for (let i = -1; i <= 1; i++) for (le
     }
     if (best) { stand({ kind: 'bridge', x: best.p.x, z: best.p.z, h: heading(best.s) - best.k * Math.PI / 2, w: 66, d: 7, r: 0 }); squares.push({ s: best.s, side: best.k, reach: 48 }); }
   }
-  const town = name => TOWNS.find(t => t.name === name), spring = roomFor(town('SANDIKLI').to + 60, town('SANDIKLI').to + 900, 24, { kind: 'thermal', w: 30, d: 16 });
+  const town = name => TOWNS.find(t => t.name === name && t.size > 1) || TOWNS.find(t => t.name === name), spring = roomFor(town('SANDIKLI').to + 60, town('SANDIKLI').to + 900, 24, { kind: 'thermal', w: 30, d: 16 });
   if (spring) SPRINGS.push(...level([spring]));
   roomFor(town('AFYONKARAHİSAR').to + 250, town('ŞUHUT').from, 46, { kind: 'quarry', w: 56, d: 44 });
   roomFor(town('AKŞEHİR').s - 60, town('AKŞEHİR').to + 300, 9, { kind: 'hoca', w: 5, d: 4 });
@@ -698,13 +717,18 @@ const around = (x, z) => { const out = []; for (let i = -1; i <= 1; i++) for (le
     [town('DEMRE').from - 300, town('DEMRE').to + 400, 34, { kind: 'tombs', w: 42, d: 12 }], [town('FETHİYE').from, town('FETHİYE').to + 400, 34, { kind: 'tombs', w: 42, d: 12 }], [town('KAŞ').from, town('KAŞ').to, 10, { kind: 'lahit', w: 4, d: 3 }], [town('KALKAN').from, town('KALKAN').to, 10, { kind: 'lahit', w: 4, d: 3 }],
     // The north: Anitkabir in Ankara, the great tile vase of Kutahya, the clock tower of Balikesir
     [town('ANKARA').from + 60, town('ANKARA').to, 44, { kind: 'anitkabir', w: 48, d: 40 }], [town('KÜTAHYA').from + 200, town('KÜTAHYA').to, 11, { kind: 'vase', w: 6, d: 6 }], [town('BALIKESİR').from + 200, town('BALIKESİR').to, 11, { kind: 'clock', w: 6, d: 6 }],
-    [town('BURSA').from + 150, town('BURSA').to, 32, { kind: 'ulucami', w: 40, d: 30 }]]) {
+    [town('BURSA').from + 150, town('BURSA').to, 32, { kind: 'ulucami', w: 40, d: 30 }],
+    // Thrace and the Dardanelles: the Selimiye, the long bridge of Uzunkopru, the wooden horse and the clock tower of Canakkale, the castle of Kilitbahir, the Martyrs' Memorial
+    ...THRACE.map(([name, a, b, out, o]) => [town(name).from + a, town(name).to + b, out, o])]) {
     const q = roomFor(from, to, room, o);
     if (q) squares.push({ s: q.s, side: Math.sign(project(q.x, q.z)?.lat ?? 1), reach: o.w / 2 + 20 });
   }
   for (const [a, b] of [['KUMLUCA', 'FİNİKE'], ['FİNİKE', 'DEMRE']]) for (let k = 0, s = town(a).to + 40; k < 5; k++) s = (roomFor(s, town(b).from - 40, 27, { kind: 'greenhouse', w: 38, d: 20 })?.s ?? s) + 60;
+  // The Memorial stands where the road ends, and turbines turn on the windy hills of Thrace
+  { const tip = TIPS.find(t => runOf(t.s) === runOf(town('ECEABAT').s)), o = roomFor(tip.s - 150, tip.s, 42, { kind: 'abide', w: 30, d: 30 }); if (o) squares.push({ s: o.s, side: Math.sign(project(o.x, o.z)?.lat ?? 1), reach: 60 }); }
+  for (const [a, b] of [['MALKARA', 'KEŞAN'], ['KEŞAN', 'GELİBOLU'], ['EZİNE', 'AYVACIK']]) for (let k = 0, s = town(a).to + 300; k < 6; k++) s = (roomFor(s, town(b).from - 60, 58, { kind: 'turbine', w: 5, d: 5 })?.s ?? s) + 130;
   // Stalls by the road out in the country, with whatever grows there
-  const SOLD = { orange: 'PORTAKAL', lycia: 'PORTAKAL', olive: 'KARPUZ', fig: 'KARPUZ', cotton: 'KARPUZ', pine: 'KARPUZ', grape: 'KARPUZ', apple: 'ELMA' };
+  const SOLD = { orange: 'PORTAKAL', lycia: 'PORTAKAL', olive: 'KARPUZ', fig: 'KARPUZ', cotton: 'KARPUZ', pine: 'KARPUZ', grape: 'KARPUZ', apple: 'ELMA', sunflower: 'KARPUZ' };
   for (const run of RUNS) for (let s = run.from + 600, last = -1e9; s < run.to - 300; s += 40) {
     const p = road[Math.round(s / STEP)], name = SOLD[regionAt(p.x, p.z)];
     if (s - last < 2600 || !name || Math.abs(p.grade) > 0.04 || bends(s) || [-90, 0, 90].some(d => townAt(s + d))) continue;
@@ -788,7 +812,8 @@ const around = (x, z) => { const out = []; for (let i = -1; i <= 1; i++) for (le
       const clearOf = (m, r) => m > (column ? 14 : 0) + r - 4 && m < long - r && !o.knots.some(k => Math.abs(k.m - m) < k.half + 4 + r);
       const at = (m, lat) => { let i = 1; while (i < o.pts.length - 1 && o.pts[i].m < m) i++; const p = o.pts[i - 1], q = o.pts[i], u = (m - p.m) / (q.m - p.m), dx = mix(p.dx, q.dx, u), dz = mix(p.dz, q.dz, u); return { x: mix(p.x, q.x, u) - dz * lat, z: mix(p.z, q.z, u) + dx * lat, h: Math.atan2(dx, -dz) }; };
       const taken = (p, r) => { const other = sideAt(p.x, p.z); return other && other.of !== o && other.d < other.half + r; }; // two streets that run into each other at their ends
-      for (let m = 4; m < long; m += 6.2) if (clearOf(m, 3) && rng() < (t.city ? 0.6 : 0.35)) { const p = at(m, o.half - 1); if (!taken(p, 3.5) && !ends.some(e => e.of !== o && hypot(e.x - p.x, e.z - p.z) < 6)) stand({ kind: 'car', ...p, h: p.h + (avenue || o.way > 0 ? 0 : Math.PI), w: 1.75, d: 4.3, r: 0, model: pick(['serce', 'avrupa', 'imbat', 'imbat', 'lodos', 'lodos', 'talya', 'elize', 'lorient', 'hatch', 'boram', 'hikawa', 'prisma', 'korsar', 'mistral', 'yara', 'site', 'sahra', 'birke', 'forum', 'aster', 'poyraz', 'kaptan', 'duman', 'kasgar', 'massif', 'spora', 'turan', 'bozkir', 'pazar', 'altay', 'meridyen', 'dalga', 'kumsal', 'cadde', 'safir', 'city', 'van']), paint: Math.floor(rng() * 7) }); }
+      const reaches = p => (sideNear.get(key(Math.floor(p.x / 32), Math.floor(p.z / 32))) || NOBODY).some(q => q.of !== o && (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < (q.half + 2.8) ** 2); // the same, where this one is still the nearer
+      for (let m = 4; m < long; m += 6.2) if (clearOf(m, 3) && rng() < (t.city ? 0.6 : 0.35)) { const p = at(m, o.half - 1); if (!taken(p, 3.5) && !reaches(p) && !ends.some(e => e.of !== o && hypot(e.x - p.x, e.z - p.z) < 6)) stand({ kind: 'car', ...p, h: p.h + (avenue || o.way > 0 ? 0 : Math.PI), w: 1.75, d: 4.3, r: 0, model: pick(['serce', 'avrupa', 'imbat', 'imbat', 'lodos', 'lodos', 'talya', 'elize', 'lorient', 'hatch', 'boram', 'hikawa', 'prisma', 'korsar', 'mistral', 'yara', 'site', 'sahra', 'birke', 'forum', 'aster', 'poyraz', 'kaptan', 'duman', 'kasgar', 'massif', 'spora', 'turan', 'bozkir', 'pazar', 'altay', 'meridyen', 'dalga', 'kumsal', 'cadde', 'safir', 'city', 'van']), paint: Math.floor(rng() * 7) }); }
       for (let m = 9, n = 0; m < long; m += 13, n++) for (const e of [-1, 1]) if (clearOf(m, 1) && clearOf(m + (e > 0 ? 3 : 0), 1)) {
         const p = at(m + (e > 0 ? 3 : 0), e * (o.half + 0.6));
         if (taken(p, 0.5)) continue;
@@ -846,7 +871,7 @@ const around = (x, z) => { const out = []; for (let i = -1; i <= 1; i++) for (le
     for (const nudge of [0, -14, 14, -28, 28, ...(o.type === 'town' ? [-42, 42, -56, 56] : [])]) {
       const u = s + nudge, wide = o.wide || 1, lat = dir * (halfWidth(u) + 1.5 + wide / 2), p = point(u, lat);
       if (o.fits && !o.fits(u) || bayAt(u, dir) || onSide(p.x, p.z, wide / 2 + 1.5) || crossed(p.x, p.z, u, wide / 2 + 2) || nearby(p.x, p.z, q => hypot(q.x - p.x, q.z - p.z) < (q.kind === 'sign' ? 9 : q.r ? 2.5 + wide / 2 : 0))) continue;
-      stand({ kind: 'sign', x: p.x, z: p.z, h: heading(u, dir), r: 0.15, s: u, dir, town: !!townAt(u), ...o });
+      stand({ kind: 'sign', x: p.x, z: p.z, h: heading(u, dir), r: 0.15, s: u, dir, town: !!townAt(u), ...(spanAt(u) && { y: point(u, 0).y }), ...o }); // on a bridge it hangs beside the deck
       return true;
     }
     return false;
@@ -980,7 +1005,7 @@ const around = (x, z) => { const out = []; for (let i = -1; i <= 1; i++) for (le
   for (const j of JUNCTIONS) { const p = point(j.s, 0); stand({ kind: 'zebra', x: p.x, z: p.z, h: 0, r: 0, j }); }
   for (const run of RUNS) for (let s = run.from + 14; s < run.to; s += 34) {
     const t = townAt(s), w = halfWidth(s), h = heading(s);
-    if (t?.city) for (const k of [-1, 1]) { const p = point(s, k * (w + 1.2)); if (!onSide(p.x, p.z, 1) && !crossed(p.x, p.z, s, 1.5) && !nearby(p.x, p.z, q => q.r && hypot(q.x - p.x, q.z - p.z) < 3)) stand({ kind: 'lamp', x: p.x, z: p.z, h: h - k * Math.PI / 2, r: 0.18 }); }
+    if (t?.city || spanAt(s)) for (const k of [-1, 1]) { const p = point(s, k * (w + 1.2)); if (!onSide(p.x, p.z, 1) && !crossed(p.x, p.z, s, 1.5) && !nearby(p.x, p.z, q => q.r && hypot(q.x - p.x, q.z - p.z) < 3)) stand({ kind: 'lamp', x: p.x, z: p.z, h: h - k * Math.PI / 2, r: 0.18 }); }
     else { const p = point(s, w + 9); if (poleAt(s)) stand({ kind: 'pole', x: p.x, z: p.z, h, r: 0.2, s }); }
   }
   for (const run of RUNS) for (let s = run.from + 40; s < run.to; s += 7) {
@@ -989,13 +1014,13 @@ const around = (x, z) => { const out = []; for (let i = -1; i <= 1; i++) for (le
       if (rng() > (t ? 0.16 : 0.2)) continue;
       const lat = k * (halfWidth(s) + 7 + rng() ** 1.6 * 44), p = point(s, lat), q = project(p.x, p.z);
       if (q && Math.abs(q.lat) < halfWidth(q.s) + 5 || onSide(p.x, p.z, 3) || bayAt(s, k) || water(p.x, p.z) || nearby(p.x, p.z, o => o.kind === 'sign' && hypot(o.x - p.x, o.z - p.z) < 7 || o.w && hypot(o.x - p.x, o.z - p.z) < o.w * 0.8 + 1)) continue;
-      const fruit = regionAt(p.x, p.z), kind = t && run.id > 5 && run.id !== 11 && run.id < 13 && up < 150 && rng() < 0.6 ? 'palm' : fruit === 'lycia' && up < 450 ? pick(['pine', 'pine', 'orange', 'olive']) : fruit === 'pine' && up < 750 ? pick(['pine', 'pine', 'olive', 'poplar']) : fruit === 'orange' && up < 450 ? pick(['orange', 'orange', 'pine', 'poplar']) : (fruit === 'apple' || fruit === 'cherry') && up < 1100 ? pick([fruit, fruit, 'poplar', 'bush']) : up < 450 ? pick(regionAt(p.x) === 'olive' ? ['olive', 'olive', 'poplar', 'pine'] : ['fig', 'fig', 'poplar', 'olive']) : up < 750 ? pick(['pine', 'pine', 'bush', 'poplar']) : pick(['bush', 'bush', 'poplar', 'pine']);
+      const fruit = regionAt(p.x, p.z), kind = t && run.id > 5 && run.id !== 11 && run.id < 13 && up < 150 && rng() < 0.6 ? 'palm' : fruit === 'sunflower' ? pick(['poplar', 'poplar', 'plane', 'bush']) : fruit === 'lycia' && up < 450 ? pick(['pine', 'pine', 'orange', 'olive']) : fruit === 'pine' && up < 750 ? pick(['pine', 'pine', 'olive', 'poplar']) : fruit === 'orange' && up < 450 ? pick(['orange', 'orange', 'pine', 'poplar']) : (fruit === 'apple' || fruit === 'cherry') && up < 1100 ? pick([fruit, fruit, 'poplar', 'bush']) : up < 450 ? pick(regionAt(p.x) === 'olive' ? ['olive', 'olive', 'poplar', 'pine'] : ['fig', 'fig', 'poplar', 'olive']) : up < 750 ? pick(['pine', 'pine', 'bush', 'poplar']) : pick(['bush', 'bush', 'poplar', 'pine']);
       stand({ kind, x: p.x, z: p.z, h: rng() * 6, size: 0.8 + rng() * 0.5, r: kind === 'bush' ? 0 : 0.35 });
       if (kind === 'poplar') for (let n = 1; n < 4; n++) { const e = point(s + n * 5, lat), o = project(e.x, e.z); if (!(o && Math.abs(o.lat) < halfWidth(o.s) + 3) && !onSide(e.x, e.z, 3) && !bayAt(s + n * 5, k) && !nearby(e.x, e.z, o => o.w && hypot(o.x - e.x, o.z - e.z) < o.w * 0.8 + 1)) stand({ kind, x: e.x, z: e.z, h: n, size: 0.8 + rng() * 0.5, r: 0.35 }); }
     }
   }
   // Low planting between the carriageways
-  for (const run of RUNS) for (let s = run.from + 30, mouths = MOUTHS.filter(r => r.s >= run.from && r.s <= run.to); s < run.to - 20; s += 9) { if (narrow(s) || mouths.some(r => Math.abs(r.s - s) < 14)) continue; const p = point(s, (rng() - 0.5) * 1.2); stand({ kind: 'bush', x: p.x, z: p.z, h: rng() * 6, size: 0.42 + rng() * 0.2, r: 0 }); }
+  for (const run of RUNS) for (let s = run.from + 30, mouths = MOUTHS.filter(r => r.s >= run.from && r.s <= run.to); s < run.to - 20; s += 9) { if (narrow(s) || spanAt(s) || mouths.some(r => Math.abs(r.s - s) < 14)) continue; const p = point(s, (rng() - 0.5) * 1.2); stand({ kind: 'bush', x: p.x, z: p.z, h: rng() * 6, size: 0.42 + rng() * 0.2, r: 0 }); }
 }
 
 export function quarterAt(g, s) { return g.quarters.find(q => s >= q.from && s < q.to); }
@@ -1014,12 +1039,12 @@ export function objects(ci, cj) {
   const rng = makeRng((ci + 999) * 7919 + cj + 999), x0 = ci * CHUNK, z0 = cj * CHUNK, up = natural(x0 + 80, z0 + 80) * RISE;
   const region = regionAt(x0 + 80, z0 + 80), green = region === 'lycia' || region === 'pine', wood = noise(ci * 0.37 + 5, cj * 0.37) > (green ? -0.3 : 0.05) && up > (green ? 70 : 500) && up < 1700 && (region !== 'wheat' || up > 1090), n = wood ? 26 : up < 1900 ? 9 : 2;
   // Orchards in rows on the plain
-  const grove = !wood && { olive: 'olive', fig: 'fig', apple: 'apple', cherry: 'cherry', orange: 'orange', lycia: 'orange', grape: 'vine' }[region];
-  if (grove && up < (region === 'apple' || region === 'cherry' ? 1080 : 400) && noise(ci * 0.61, cj * 0.61 + 9) > (grove === 'vine' ? -0.4 : 0)) {
+  const grove = !wood && { olive: 'olive', fig: 'fig', apple: 'apple', cherry: 'cherry', orange: 'orange', lycia: 'orange', grape: 'vine', sunflower: 'sunflower' }[region];
+  if (grove && up < (region === 'apple' || region === 'cherry' ? 1080 : 400) && noise(ci * 0.61, cj * 0.61 + 9) > (grove === 'vine' ? -0.4 : grove === 'sunflower' ? 0.1 : 0)) {
     for (let u = 8; u < CHUNK; u += 13) for (let v = 8; v < CHUNK; v += 13) {
       const x = x0 + u + rng() * 1.5, z = z0 + v + rng() * 1.5;
       if (rng() < 0.08 || project(x, z) || sideAt(x, z) || water(x, z) || list.some(o => o.w && hypot(o.x - x, o.z - z) < o.w)) continue;
-      stand({ kind: grove, x, z, h: grove === 'vine' ? 0 : rng() * 6, size: 0.8 + rng() * 0.3, r: 0.35 });
+      stand({ kind: grove, x, z, h: grove === 'vine' || grove === 'sunflower' ? 0 : rng() * 6, size: 0.8 + rng() * 0.3, r: 0.35 });
     }
     return level(list);
   }
